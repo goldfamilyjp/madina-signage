@@ -371,28 +371,112 @@ const fajrAudio = document.getElementById("adhan-fajr-audio");
 const tilawatAudio = document.getElementById("tilawat");
 music.volume = 0.30;
 let musicStarted = false;
-function startMusic() { if (musicStarted) return; musicStarted = true; const r = music.play(); if (r) r.catch(() => {}); }
 const recQueue = ["opening.mp3", "tilawat.mp3", "kursi.mp3", "falak.mp3", "nas.mp3", "yasin.mp3", "waqiah.mp3", "baqarah-end.mp3"];
+const playlist = ["music.mp3", "music2.mp3", "music3.mp3", "music4.mp3", "music5.mp3"];
 let recIdx = 0;
 let recActive = false;
+let trackIdx = 0;
+let closePlayed = "";
+let closingRun = false;
+/* Resume-after-refresh state: which queue/track was playing and where in
+   the audio it had reached, so a refresh (incl. the 30-minute auto-refresh)
+   continues the recitation instead of restarting it from the beginning. */
+const AUDIO_STATE_KEY = "madina-signage-audio-state-v1";
+let audioPhase = "rec"; // "rec" | "music" | "done" (closing recitation finished)
+let recResumeTime = 0;
+let musicResumeTime = 0;
+let lastAudioSave = 0;
+function saveAudioState(force) {
+  if (!started) return;
+  const now = Date.now();
+  if (!force && now - lastAudioSave < 3000) return;
+  lastAudioSave = now;
+  try {
+    localStorage.setItem(AUDIO_STATE_KEY, JSON.stringify({
+      date: new Date().toDateString(),
+      savedAt: now,
+      phase: audioPhase,
+      recIdx: recIdx,
+      recTime: audioPhase === "rec" && !tilawatAudio.ended ? (tilawatAudio.currentTime || recResumeTime || 0) : 0,
+      trackIdx: trackIdx,
+      musicTime: audioPhase === "music" && !music.ended ? (music.currentTime || musicResumeTime || 0) : 0,
+      closingRun: closingRun,
+      closePlayed: closePlayed
+    }));
+  } catch (e) {}
+}
+function loadAudioState() {
+  try {
+    const st = JSON.parse(localStorage.getItem(AUDIO_STATE_KEY) || "null");
+    if (!st || st.date !== new Date().toDateString()) return null; // new day = fresh opening recitation
+    if (!st.savedAt || Date.now() - st.savedAt > 12 * 60 * 60 * 1000) return null;
+    return st;
+  } catch (e) { return null; }
+}
+function seekAudio(el, seekTo, onPastEnd) {
+  if (!(seekTo > 0)) return;
+  const apply = () => {
+    try {
+      if (isFinite(el.duration) && el.duration > 0 && seekTo >= el.duration - 0.5) { if (onPastEnd) onPastEnd(); return; }
+      if (Math.abs(el.currentTime - seekTo) > 1) el.currentTime = seekTo;
+    } catch (e) {}
+  };
+  if (el.readyState >= 1) apply();
+  else el.addEventListener("loadedmetadata", apply, { once: true });
+}
 function playRec() {
   recActive = true;
-  tilawatAudio.src = recQueue[recIdx];
-  const r = tilawatAudio.play(); if (r) r.catch(() => nextRec());
+  audioPhase = "rec";
+  const src = recQueue[recIdx];
+  if (tilawatAudio.getAttribute("src") !== src) tilawatAudio.src = src;
+  seekAudio(tilawatAudio, recResumeTime, nextRec);
+  const r = tilawatAudio.play();
+  if (r) r.catch(err => {
+    /* Autoplay held by the browser: keep the saved position and wait for
+       one key/tap (resumeAudio) instead of skipping through the queue. */
+    if (err && err.name === "NotAllowedError") { saveAudioState(true); return; }
+    nextRec();
+  });
+  saveAudioState(true);
 }
+function playMusicTrack() {
+  audioPhase = "music";
+  musicStarted = true;
+  const src = playlist[trackIdx];
+  if (music.getAttribute("src") !== src) music.src = src;
+  seekAudio(music, musicResumeTime, null);
+  const r = music.play();
+  if (r) r.catch(err => { if (err && err.name === "NotAllowedError") saveAudioState(true); });
+  saveAudioState(true);
+}
+function startMusic() { if (musicStarted && !music.paused) return; playMusicTrack(); }
 function nextRec() {
   recIdx++;
+  recResumeTime = 0;
   if (recIdx >= recQueue.length) {
     recActive = false;
-    if (closingRun) { closingRun = false; soundOn = false; applySound(); return; }
-    if (!musicStarted) startMusic();
-    else { const r = music.play(); if (r) r.catch(() => {}); }
+    if (closingRun) {
+      closingRun = false;
+      audioPhase = "done";
+      soundOn = false; applySound();
+      saveAudioState(true);
+      return;
+    }
+    musicResumeTime = 0;
+    startMusic();
     return;
   }
   playRec();
 }
-let closePlayed = "";
-let closingRun = false;
+tilawatAudio.addEventListener("playing", () => { recResumeTime = 0; saveAudioState(true); });
+music.addEventListener("playing", () => { musicResumeTime = 0; saveAudioState(true); });
+tilawatAudio.addEventListener("timeupdate", () => saveAudioState(false));
+music.addEventListener("timeupdate", () => saveAudioState(false));
+tilawatAudio.addEventListener("pause", () => saveAudioState(true));
+music.addEventListener("pause", () => saveAudioState(true));
+window.addEventListener("pagehide", () => saveAudioState(true));
+window.addEventListener("beforeunload", () => saveAudioState(true));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveAudioState(true); });
 function checkClosingRec() {
   if (!started || adhanActive || recActive) return;
   const now = new Date();
@@ -401,14 +485,13 @@ function checkClosingRec() {
     closingRun = true;
     try { music.pause(); } catch (e) {}
     recIdx = 0;
+    recResumeTime = 0;
     playRec();
   }
 }
 tilawatAudio.addEventListener("ended", nextRec);
 tilawatAudio.addEventListener("error", nextRec);
-const playlist = ["music.mp3", "music2.mp3", "music3.mp3", "music4.mp3", "music5.mp3"];
-let trackIdx = 0;
-music.addEventListener("ended", () => { trackIdx = (trackIdx + 1) % playlist.length; music.src = playlist[trackIdx]; if (musicStarted && !adhanActive) { const r = music.play(); if (r) r.catch(() => {}); } });
+music.addEventListener("ended", () => { trackIdx = (trackIdx + 1) % playlist.length; musicResumeTime = 0; if (musicStarted && !adhanActive) playMusicTrack(); else saveAudioState(true); });
 let started = false;
 let times = prayerTimes(new Date());
 let curDateStr = new Date().toDateString();
@@ -469,7 +552,10 @@ function triggerAdhan(p) {
   const done = () => {
     document.getElementById("adhan").classList.remove("show");
     adhanActive = false;
-    if (started) { if (!musicStarted) startMusic(); else { const r = music.play(); if (r) r.catch(() => {}); } }
+    if (started) {
+      if (recActive) { const r = tilawatAudio.play(); if (r) r.catch(() => {}); }
+      else if (audioPhase === "music") playMusicTrack();
+    }
     aa.removeEventListener("ended", done);
   };
   aa.addEventListener("ended", done);
@@ -554,13 +640,38 @@ function beginShow(auto){
   soundOn = true; applySound();
   document.getElementById("start").style.display = "none";
   if(!auto){ const el=document.documentElement; if(el.requestFullscreen) el.requestFullscreen().catch(()=>{}); }
-  tilawatAudio.volume = 0.9; recIdx = 0; playRec();
-  setTimeout(() => { if (!musicStarted && tilawatAudio.paused && tilawatAudio.currentTime === 0) nextRec(); }, 75000);
+  tilawatAudio.volume = 0.9;
+  const savedAudio = loadAudioState();
+  if (savedAudio && (auto || savedAudio.phase !== "done")) {
+    /* Refresh: continue the same surah/track at the saved time. */
+    closingRun = !!savedAudio.closingRun;
+    closePlayed = savedAudio.closePlayed || "";
+    if (savedAudio.phase === "music") {
+      recActive = false;
+      trackIdx = Math.min(Math.max(savedAudio.trackIdx || 0, 0), playlist.length - 1);
+      musicResumeTime = savedAudio.musicTime || 0;
+      playMusicTrack();
+    } else if (savedAudio.phase === "done") {
+      audioPhase = "done";
+      recActive = false;
+      soundOn = false; applySound();
+      saveAudioState(true);
+    } else {
+      recIdx = Math.min(Math.max(savedAudio.recIdx || 0, 0), recQueue.length - 1);
+      recResumeTime = savedAudio.recTime || 0;
+      playRec();
+    }
+  } else {
+    closingRun = false;
+    recIdx = 0;
+    recResumeTime = 0;
+    playRec();
+  }
   showSlide(0);
 }
 function resumeAudio(){
   if(audioResumed || !started) return; audioResumed=true;
-  try{ if(tilawatAudio.paused && !musicStarted) playRec(); else if(musicStarted && music.paused) music.play().catch(()=>{}); }catch(e){}
+  try{ if(recActive && tilawatAudio.paused) playRec(); else if(audioPhase === "music" && music.paused) playMusicTrack(); }catch(e){}
 }
 document.addEventListener("keydown",e=>{ if(!started){e.preventDefault();beginShow(false)} else resumeAudio(); });
 document.addEventListener("pointerdown",()=>{ if(started) resumeAudio(); });
