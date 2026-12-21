@@ -546,19 +546,29 @@ document.getElementById("fsbtn").addEventListener("click", () => {
 });
 
 /* =============== Start =============== */
-document.addEventListener("keydown",e=>{if(!started){e.preventDefault();document.getElementById("start").click()}});
-document.getElementById("start").addEventListener("click", () => {
+let audioResumed=false;
+function beginShow(auto){
+  if(started) return;
   started = true; keepAwake();
+  try{sessionStorage.setItem("madina-signage-started","1")}catch(e){}
   soundOn = true; applySound();
   document.getElementById("start").style.display = "none";
-  const el = document.documentElement;
-  if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-  tilawatAudio.volume = 0.9;
-  recIdx = 0;
-  playRec();
+  if(!auto){ const el=document.documentElement; if(el.requestFullscreen) el.requestFullscreen().catch(()=>{}); }
+  tilawatAudio.volume = 0.9; recIdx = 0; playRec();
   setTimeout(() => { if (!musicStarted && tilawatAudio.paused && tilawatAudio.currentTime === 0) nextRec(); }, 75000);
   showSlide(0);
-});
+}
+function resumeAudio(){
+  if(audioResumed || !started) return; audioResumed=true;
+  try{ if(tilawatAudio.paused && !musicStarted) playRec(); else if(musicStarted && music.paused) music.play().catch(()=>{}); }catch(e){}
+}
+document.addEventListener("keydown",e=>{ if(!started){e.preventDefault();beginShow(false)} else resumeAudio(); });
+document.addEventListener("pointerdown",()=>{ if(started) resumeAudio(); });
+document.getElementById("start").addEventListener("click", () => beginShow(false));
+/* After the 30-minute auto-refresh, continue the show by itself instead of
+   stopping on Tap to Start. Browsers may hold sound until one key/tap;
+   slides, QR and prayer times continue either way. */
+try{ if(sessionStorage.getItem("madina-signage-started")==="1") beginShow(true); }catch(e){}
 /* keep the tablet screen awake while the show runs (for screen-mirroring to the TV) */
 function keepAwake() { try { if (navigator.wakeLock) { const r = navigator.wakeLock.request("screen"); if (r && r.catch) r.catch(() => {}); } } catch (e) {} }
 document.addEventListener("visibilitychange", () => { if (started && document.visibilityState === "visible") keepAwake(); });
