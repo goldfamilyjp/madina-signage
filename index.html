@@ -563,5 +563,5 @@ document.getElementById("start").addEventListener("click", () => {
 function keepAwake() { try { if (navigator.wakeLock) { const r = navigator.wakeLock.request("screen"); if (r && r.catch) r.catch(() => {}); } } catch (e) {} }
 document.addEventListener("visibilitychange", () => { if (started && document.visibilityState === "visible") keepAwake(); });
 </script>
-</body>
+<script>setTimeout(()=>location.reload(),30*60*1000)</script></body>
 </html>
