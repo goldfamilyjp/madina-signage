@@ -549,7 +549,7 @@ document.getElementById("fsbtn").addEventListener("click", () => {
 });
 
 /* =============== Start =============== */
-document.addEventListener("keydown",e=>{if(!started&&(e.key==="Enter"||e.key===" "))document.getElementById("start").click()});
+document.addEventListener("keydown",e=>{if(!started&&((e.ctrlKey&&e.key==="Enter")||e.key==="Enter"||e.key===" "))document.getElementById("start").click()});
 document.getElementById("start").addEventListener("click", () => {
   started = true; keepAwake();
   soundOn = true; applySound();
