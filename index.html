@@ -14,7 +14,7 @@
 <title>Madina Halal — Signage</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#07271a; }
+  html,body { width:100%; height:100%; height:100dvh; overflow:hidden; background:#07271a; } /* always fill screen, even windowed after refresh */
   body { font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif; color:#fff; }
   #stage { position:fixed; inset:0; }
   .slide { position:absolute; inset:0; opacity:0; transition:opacity 1.1s ease; pointer-events:none; display:flex; }
@@ -881,15 +881,25 @@ sndBtn.addEventListener("click", () => {
 });
 applySound();
 showSoundControls();
+let fsWanted = true; /* Ali: always auto fullscreen; only fs button exit = intentional small */
 document.getElementById("fsbtn").addEventListener("click", () => {
-  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
-  else { const el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }
+  if (document.fullscreenElement) { fsWanted = false; document.exitFullscreen().catch(() => {}); }
+  else { fsWanted = true; goFullscreen(); }
+});
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && started && fsWanted) {
+    /* Refresh/exit dropped fullscreen: try re-enter (TV browsers allow; Chrome needs one tap/key, handled by pointer/key handlers) */
+    setTimeout(goFullscreen, 300); setTimeout(goFullscreen, 1500);
+  }
 });
 
 /* =============== Start =============== */
 /* (one-shot audioResumed removed 2026-12-22: it was consumed by an early
    tap, so after the adhan a tap could no longer restart blocked audio) */
-function goFullscreen(){ try{ if(!document.fullscreenElement){ const el=document.documentElement; const r=el.requestFullscreen&&el.requestFullscreen(); if(r&&r.catch)r.catch(()=>{}); } }catch(e){} }
+function goFullscreen(){ try{ if(typeof fsWanted!=="undefined" && !fsWanted) return; if(!document.fullscreenElement && !document.webkitFullscreenElement){ const el=document.documentElement; const fn=el.requestFullscreen||el.webkitRequestFullscreen; const r=fn&&fn.call(el); if(r&&r.catch)r.catch(()=>{}); } }catch(e){} }
+/* Any return to screen: fullscreen + sound on again */
+["pageshow","focus"].forEach(ev=>window.addEventListener(ev,()=>{ if(started){ soundOn=true; applySound(); goFullscreen(); resumeAudio(); } }));
+document.addEventListener("visibilitychange",()=>{ if(started && document.visibilityState==="visible"){ soundOn=true; applySound(); goFullscreen(); resumeAudio(); } });
 function beginShow(auto){
   if(started) return;
   started = true; keepAwake(); showSoundControls(); /* visible briefly, then auto-hides */
@@ -936,8 +946,8 @@ function resumeAudio(){
     if(el && el.paused) { if(el === tilawatAudio) playRec(); else playMusicTrack(); }
   }catch(e){}
 }
-document.addEventListener("keydown",e=>{ e.preventDefault(); showSoundControls(); if(!started) beginShow(false); else { goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
-document.addEventListener("pointerdown",e=>{ showSoundControls(); if(started && !e.target.closest("#fsbtn,#sndcontrols,#installbtn")){ goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
+document.addEventListener("keydown",e=>{ e.preventDefault(); showSoundControls(); if(!started) beginShow(false); else { fsWanted=true; goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
+document.addEventListener("pointerdown",e=>{ showSoundControls(); if(started && !e.target.closest("#fsbtn,#sndcontrols,#installbtn")){ fsWanted=true; goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
 /* Returning to the app (cast/background timers were throttled): re-check at once. */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") adhanWatchdog(); });
 window.addEventListener("pageshow", () => adhanWatchdog());
@@ -951,7 +961,20 @@ try{ if(sessionStorage.getItem("madina-signage-started")==="1") beginShow(true);
 function keepAwake() { try { if (navigator.wakeLock) { const r = navigator.wakeLock.request("screen"); if (r && r.catch) r.catch(() => {}); } } catch (e) {} }
 document.addEventListener("visibilitychange", () => { if (started && document.visibilityState === "visible") keepAwake(); });
 </script>
-<script>setTimeout(()=>location.reload(),30*60*1000)</script>
+<script>/* Soft refresh every 30 min (Ali 2026-12-22): NO page reload, so fullscreen + sound never drop.
+   Prayer/weather/clock already auto-update; here we re-assert fullscreen/sound and check for a new version.
+   Only if index.html actually changed do we reload once (then auto-start + tap/key restores fullscreen). */
+(function(){let known=null;
+async function checkUpdate(){try{
+  if(typeof started!=="undefined"&&started){soundOn=true;applySound();goFullscreen();resumeAudio();}
+  const r=await fetch("index.html?soft="+Date.now(),{cache:"no-store"}); if(!r.ok)return;
+  const t=await r.text(); const sig=t.length+":"+t.slice(0,200);
+  if(known===null){known=sig;return;}
+  if(sig!==known){known=sig; location.reload();}
+}catch(e){}}
+setInterval(checkUpdate,30*60*1000);
+setTimeout(()=>{fetch("index.html?soft="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{known=t.length+":"+t.slice(0,200)}).catch(()=>{})},5000);
+})();</script>
 <style id="signage-weather">
 /* Weather: small today-only chip in bottom bar, beside the clock */
 /* make room in bottom bar so prayer strip never overlaps logo name / weather / clock */
