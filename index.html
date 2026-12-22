@@ -106,6 +106,9 @@
   .ptime .pname { font-size:1.7vw; font-weight:700; }
   .ptime .pname-jp { font-size:1.25vw; opacity:.85; margin-top:.3vh; }
   .ptime .ptime-v { font-size:2.9vw; font-weight:800; margin-top:1vh; }
+  .ptime .piqamah { font-size:1.55vw; font-weight:800; margin-top:1vh; color:#f3d27a; line-height:1.25; }
+  .ptime.next .piqamah { color:#0b3d24; }
+  .ptime .piqamah small { display:block; font-size:1.05vw; font-weight:700; letter-spacing:.08em; opacity:.9; }
   .prayer-slide .pnote { margin-top:3.4vh; font-size:1.8vw; color:#cfe8d8; }
   /* ---------- bottom bar ---------- */
   #bar { position:fixed; left:0; right:0; bottom:0; height:14.5vh; background:rgba(4,26,17,.94); border-top:2px solid rgba(212,175,55,.6); display:flex; align-items:center; padding:0 2vw 1vh; gap:2vw; z-index:40; box-sizing:border-box; }
@@ -250,7 +253,7 @@
     <div class="pdate" id="pdate"></div>
     <div class="pnext" id="pnext"></div>
     <div class="ptimes" id="ptimes"></div>
-    <div class="pnote">礼拝時間になるとアザーンが流れます ・ The adhan plays at each prayer time</div>
+    <div class="pnote">ShinAnjo Masjid Iqamah ・ 礼拝時間になるとアザーンが流れます ・ The adhan plays at each prayer time</div>
   </section>
 
 </div>
@@ -362,6 +365,34 @@ const fmtMin = mins => {
   const h = Math.floor(mins / 60) % 24, m = mins % 60;
   return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
 };
+
+/* ShinAnjo Masjid Iqamah (fixed Azan schedule set 2026-12-20):
+   Fajr Azan 05:45, Dhuhr 12:15, Asr 15:15, Isha 20:00 (Sat/Sun 19:45),
+   Maghrib Azan auto at sunset. Iqamah = Azan +15 min, Maghrib +7.
+   Friday Dhuhr card shows Jumu'ah Iqamah 12:25 / 13:05. */
+function iqamahMins(key, date) {
+  const day = date.getDay();
+  if (key === "fajr") return 6 * 60;
+  if (key === "dhuhr") return day === 5 ? 12 * 60 + 25 : 12 * 60 + 30;
+  if (key === "asr") return 15 * 60 + 30;
+  if (key === "maghrib") return times.maghrib === null ? null : times.maghrib + 7;
+  if (key === "isha") return (day === 0 || day === 6) ? 20 * 60 : 20 * 60 + 15;
+  return null; // sunrise: no Iqamah
+}
+function iqamahLabel(key, date) {
+  if (key === "sunrise") return "";
+  if (key === "dhuhr" && date.getDay() === 5) return "12:25 / 13:05";
+  return fmtMin(iqamahMins(key, date));
+}
+function nextIqamah(now) {
+  const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  for (const p of PRAYERS) {
+    const iq = iqamahMins(p.key, now);
+    if (iq !== null && iq > nowMin) return { prayer: p, mins: iq, tomorrow: false };
+  }
+  const tm = new Date(now.getTime() + 86400000);
+  return { prayer: PRAYERS[0], mins: iqamahMins("fajr", tm), tomorrow: true };
+}
 
 const DAYS_JP = ["日曜日","月曜日","火曜日","水曜日","木曜日","金曜日","土曜日"];
 const DAYS_EN = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
@@ -515,12 +546,16 @@ function renderPrayerUI() {
   if (pd) pd.textContent = DAYS_JP[now.getDay()] + " ・ " + DAYS_EN[now.getDay()] + ", " + MON_EN[now.getMonth()] + " " + now.getDate() + ", " + now.getFullYear();
   const nx = nextPrayer(now);
   const pn = document.getElementById("pnext");
-  if (pn) pn.innerHTML = "次の礼拝 ・ Next Prayer: <b>" + nx.prayer.en + " " + fmtMin(nx.mins) + "</b>" + (nx.tomorrow ? " (明日 ・ tomorrow)" : "");
+  const ni = nextIqamah(now);
+  if (pn) pn.innerHTML = "次の礼拝 ・ Next Prayer: <b>" + nx.prayer.en + " " + fmtMin(nx.mins) + "</b>" + (nx.tomorrow ? " (明日 ・ tomorrow)" : "") +
+    "<br>ShinAnjo Iqamah: <b>" + ni.prayer.en + " " + fmtMin(ni.mins) + "</b>" + (ni.tomorrow ? " (明日 ・ tomorrow)" : "");
   const wrap = document.getElementById("ptimes");
   wrap.innerHTML = PRAYERS.map(p =>
     '<div class="ptime' + (nx.prayer.key === p.key && !nx.tomorrow ? " next" : "") + '">' +
     '<div class="pname">' + p.en + '</div><div class="pname-jp">' + p.jp + '</div>' +
-    '<div class="ptime-v">' + fmtMin(times[p.key]) + "</div></div>").join("");
+    '<div class="ptime-v">' + fmtMin(times[p.key]) + "</div>" +
+    (iqamahLabel(p.key, now) ? '<div class="piqamah"><small>IQAMAH</small>' + iqamahLabel(p.key, now) + "</div>" : "") +
+    "</div>").join("");
   document.getElementById("bstrip").innerHTML = PRAYERS.map(p =>
     '<span class="' + (nx.prayer.key === p.key && !nx.tomorrow ? "nx" : "") + '">' + p.en + " <b>" + fmtMin(times[p.key]) + "</b></span>").join("");
 }
