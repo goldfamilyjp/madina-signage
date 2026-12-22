@@ -267,6 +267,7 @@
 <div id="bar">
   <div class="blogo"><img src="logo.jpg" alt=""><div class="bname">Madina Halal Restaurant &amp; Foods<br><span class="bname-jp">マディナ ハラール レストラン＆フーズ</span></div></div>
   <div class="bstrip" id="bstrip"></div>
+  <div id="signageWeather" aria-label="Local weather"><div class="sw-icon" id="swIcon"></div><div class="sw-text"><div class="sw-place" id="swPlace">📍 …</div><div class="sw-line"><span class="sw-temp" id="swTemp">--°C</span> <span class="sw-cond" id="swCond">Weather…</span></div><div class="sw-today" id="swToday"></div></div></div>
   <div class="bclock"><div class="btime" id="clock">--:--</div><div class="bdate" id="bdate"></div><div class="bnext" id="nextprayer"></div></div>
 </div>
 
@@ -540,6 +541,11 @@ let curDateStr = new Date().toDateString();
 let playedToday = {}; // prayer key -> date string
 try { playedToday = JSON.parse(localStorage.getItem("madina-adhan-played") || "{}"); } catch (e) { playedToday = {}; }
 let adhanActive = false;
+let adhanTrack = null;      /* audio element currently playing the adhan */
+let adhanStartedAt = 0;     /* wall-clock ms when the overlay was shown */
+let adhanDeadline = 0;      /* wall-clock ms after which the overlay MUST hide */
+let adhanDoneFn = null;     /* idempotent finish callback for the current adhan */
+let adhanPlayFailed = false;/* play() rejected / errored: audio will never end */
 
 function nextPrayer(now) {
   const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
@@ -588,6 +594,12 @@ function renderClock() {
 function triggerAdhan(p) {
   if (adhanActive) return;
   adhanActive = true; /* set first: every other play path checks this flag */
+  adhanStartedAt = Date.now();
+  adhanPlayFailed = false;
+  /* Hard wall-clock deadline: longest adhan file is Fajr 3:36, so the
+     overlay must be gone by 4:00 even if every event/timer is lost.
+     Tightened below once the real duration is known. */
+  adhanDeadline = adhanStartedAt + 4 * 60 * 1000;
   document.getElementById("adhan-name").textContent = p.en;
   document.getElementById("adhan-jp").textContent = p.jp;
   document.getElementById("adhan-time").textContent = fmtMin(times[p.key]);
@@ -597,27 +609,90 @@ function triggerAdhan(p) {
   document.querySelectorAll("video").forEach(v => { try { v.pause(); } catch (e) {} });
   saveAudioState(true);
   const aa = p.key === "fajr" ? fajrAudio : adhanAudio;
-  try { aa.currentTime = 0; } catch (e) {}
-  const pr = aa.play(); if (pr) pr.catch(() => {});
+  adhanTrack = aa;
   let doneCalled = false;
-  const safety = setTimeout(() => done(), 4.5 * 60 * 1000); // safety
+  const safety = setTimeout(() => done(), 4 * 60 * 1000); // hard safety cap
   function done() {
     if (doneCalled) return;
     doneCalled = true;
     clearTimeout(safety);
     aa.removeEventListener("ended", done);
+    aa.removeEventListener("error", onError);
+    /* Hide the overlay FIRST and clear state before any resume logic,
+       so nothing below can leave the prayer screen stuck. */
     try { aa.pause(); } catch (e) {}
     document.getElementById("adhan").classList.remove("show");
     adhanActive = false;
+    adhanTrack = null;
+    adhanDoneFn = null;
+    adhanDeadline = 0;
     if (!started) return;
-    /* Resume exactly what was interrupted, from the same position. */
-    if (recEndedDuringAdhan) { recEndedDuringAdhan = false; nextRec(); }
-    else if (recActive) playRec();
-    else if (audioPhase === "music") playMusicTrack();
-    const curVideo = slides[cur] && slides[cur].querySelector("video");
-    if (curVideo) { const r = curVideo.play(); if (r) r.catch(() => {}); }
+    try {
+      /* Resume exactly what was interrupted, from the same position. */
+      if (recEndedDuringAdhan) { recEndedDuringAdhan = false; nextRec(); }
+      else if (recActive) playRec();
+      else if (audioPhase === "music") playMusicTrack();
+      const curVideo = slides[cur] && slides[cur].querySelector("video");
+      if (curVideo) { const r = curVideo.play(); if (r) r.catch(() => {}); }
+    } catch (e) {}
   }
+  function onError() { adhanPlayFailed = true; setTimeout(done, 3000); }
+  adhanDoneFn = done;
+  /* Register BEFORE play(): an 'ended'/'error' can never be missed. */
   aa.addEventListener("ended", done);
+  aa.addEventListener("error", onError);
+  try { aa.currentTime = 0; } catch (e) {}
+  const pr = aa.play();
+  if (pr) pr.catch(() => {
+    /* Autoplay held / interrupted: no 'ended' will ever come. Keep the
+       prayer screen briefly, then hide it and resume (watchdog also
+       catches this within seconds). */
+    adhanPlayFailed = true;
+    setTimeout(done, 10000);
+  });
+  /* Once duration is known, deadline = start + duration + 5s grace. */
+  const tighten = () => {
+    if (isFinite(aa.duration) && aa.duration > 0) {
+      adhanDeadline = Math.min(adhanDeadline, adhanStartedAt + aa.duration * 1000 + 5000);
+    }
+  };
+  if (aa.readyState >= 1) tighten();
+  else aa.addEventListener("loadedmetadata", tighten, { once: true });
+}
+/* Watchdog: runs every second from the main ticker, and immediately on
+   tap/key/visibility return. Timers get throttled when the tablet is
+   casting/backgrounded, so never rely on the safety setTimeout alone.
+   Returns true if it finished a stuck adhan. */
+function adhanWatchdog() {
+  const overlay = document.getElementById("adhan");
+  if (!adhanActive) {
+    /* Self-heal any desync: overlay visible but no adhan running. */
+    if (overlay && overlay.classList.contains("show")) overlay.classList.remove("show");
+    return false;
+  }
+  const aa = adhanTrack;
+  const now = Date.now();
+  const elapsed = now - adhanStartedAt;
+  let stuck = false;
+  if (adhanDeadline && now >= adhanDeadline) stuck = true;              /* past hard deadline */
+  else if (aa && aa.ended) stuck = true;                                 /* ended event was missed */
+  else if (adhanPlayFailed && elapsed > 10000) stuck = true;             /* play() rejected/errored */
+  else if (aa && aa.paused && elapsed > 15000 && aa.currentTime > 1) stuck = true; /* stopped mid-adhan */
+  else if (aa && aa.paused && elapsed > 20000 && aa.currentTime <= 1) stuck = true; /* never started */
+  if (stuck) {
+    if (adhanDoneFn) adhanDoneFn();
+    else { /* state lost somehow: force-hide so the show can continue */
+      overlay.classList.remove("show");
+      adhanActive = false; adhanTrack = null; adhanDeadline = 0;
+    }
+    return true;
+  }
+  /* Adhan genuinely playing: enforce silence behind it every second,
+     so no restart path can leave tilawat/nasheed audible underneath. */
+  if (aa && !aa.paused) {
+    [music, tilawatAudio].forEach(a => { if (!a.paused) { try { a.pause(); } catch (e) {} } });
+  }
+  return false;
 }
 function checkAdhan() {
   if (!started || adhanActive) return;
@@ -669,6 +744,7 @@ setInterval(() => {
   }
   renderClock();
   if (started && slideDurMs > 0 && Date.now() - slideShownAt > slideDurMs + 4000) nextSlide();
+  adhanWatchdog(); /* hide a stuck prayer overlay even if timers were throttled */
   checkAdhan();
   checkClosingRec();
 }, 1000);
@@ -732,8 +808,12 @@ function resumeAudio(){
   if(audioResumed || !started || adhanActive) return; audioResumed=true;
   try{ if(recActive && tilawatAudio.paused) playRec(); else if(audioPhase === "music" && music.paused) playMusicTrack(); }catch(e){}
 }
-document.addEventListener("keydown",e=>{ e.preventDefault(); if(!started) beginShow(false); else { goFullscreen(); resumeAudio(); } });
-document.addEventListener("pointerdown",e=>{ if(started && !e.target.closest("#fsbtn,#sndbtn")){ goFullscreen(); resumeAudio(); } });
+document.addEventListener("keydown",e=>{ e.preventDefault(); if(!started) beginShow(false); else { goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
+document.addEventListener("pointerdown",e=>{ if(started && !e.target.closest("#fsbtn,#sndbtn")){ goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
+/* Returning to the app (cast/background timers were throttled): re-check at once. */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") adhanWatchdog(); });
+window.addEventListener("pageshow", () => adhanWatchdog());
+window.addEventListener("focus", () => adhanWatchdog());
 document.getElementById("start").addEventListener("click", () => beginShow(false));
 /* After the 30-minute auto-refresh, continue the show by itself instead of
    stopping on Tap to Start. Browsers may hold sound until one key/tap;
@@ -745,19 +825,21 @@ document.addEventListener("visibilitychange", () => { if (started && document.vi
 </script>
 <script>setTimeout(()=>location.reload(),30*60*1000)</script>
 <style id="signage-weather">
-/* Weather corner (top-left, below sound button) — clear of bottom-right QR */
-#signageWeather{position:fixed;left:1vw;top:7.2vh;z-index:56;width:23.5vw;max-width:450px;background:linear-gradient(160deg,rgba(10,70,45,.92),rgba(4,26,17,.90));border:2px solid rgba(212,175,55,.85);border-radius:2vh;padding:1.2vh 1.2vw 1vh;box-shadow:0 1vh 3vh rgba(0,0,0,.5);backdrop-filter:blur(6px);color:#fff;pointer-events:none}
-#signageWeather .sw-top{display:flex;align-items:center;gap:1vw}
-#signageWeather .sw-icon{width:7vh;height:7vh;flex:0 0 auto;filter:drop-shadow(0 .6vh 1.2vh rgba(0,0,0,.45))}
-#signageWeather .sw-place{font-size:2vh;font-weight:800;color:#f3d27a;letter-spacing:.08em;line-height:1.1}
-#signageWeather .sw-temp{font-size:5vh;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
-#signageWeather .sw-cond{font-size:2vh;font-weight:700;color:#cfe8d8;line-height:1.15}
-#signageWeather .sw-days{display:grid;grid-template-columns:repeat(4,1fr);gap:.6vw;margin-top:1vh;border-top:1px solid rgba(243,210,122,.45);padding-top:.9vh}
-#signageWeather .sw-day{text-align:center;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:1.2vh;padding:.7vh .2vw .8vh}
-#signageWeather .sw-day .d{font-size:1.7vh;font-weight:800;color:#f3d27a;letter-spacing:.06em}
-#signageWeather .sw-day svg{width:3.6vh;height:3.6vh;display:block;margin:.2vh auto}
-#signageWeather .sw-day .t{font-size:3vh;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
-#signageWeather .sw-day .lo{font-size:2vh;font-weight:700;color:#bfe3ff}
+/* Weather: small today-only chip in bottom bar, beside the clock */
+/* make room in bottom bar so prayer strip never overlaps logo name / weather / clock */
+#bar{gap:1.2vw}
+#bar .bname{font-size:.95vw}
+.bname .bname-jp{font-size:.85vw}
+#bar .bstrip{gap:.9vw;font-size:1.35vw;min-width:0}
+#bar .bnext{font-size:1.35vw}
+#bar .bdate{font-size:1.2vw}
+#signageWeather{flex:0 0 auto;display:flex;align-items:center;gap:.7vw;background:rgba(255,255,255,.07);border:1.5px solid rgba(212,175,55,.7);border-radius:1.4vh;padding:.7vh 1vw;color:#fff;pointer-events:none}
+#signageWeather .sw-icon{width:5.6vh;height:5.6vh;flex:0 0 auto;filter:drop-shadow(0 .4vh .8vh rgba(0,0,0,.45))}
+#signageWeather .sw-place{font-size:1.55vh;font-weight:800;color:#f3d27a;letter-spacing:.06em;line-height:1.15;white-space:nowrap}
+#signageWeather .sw-line{line-height:1.05;white-space:nowrap}
+#signageWeather .sw-temp{font-size:3.6vh;font-weight:900;font-variant-numeric:tabular-nums}
+#signageWeather .sw-cond{font-size:1.6vh;font-weight:700;color:#cfe8d8}
+#signageWeather .sw-today{font-size:1.55vh;font-weight:700;color:#bfe3ff;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums}
 @keyframes swSpin{to{transform:rotate(360deg)}}
 @keyframes swFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4%)}}
 @keyframes swRain{0%{transform:translateY(0);opacity:0}25%{opacity:1}100%{transform:translateY(14px);opacity:0}}
@@ -766,18 +848,17 @@ document.addEventListener("visibilitychange", () => { if (started && document.vi
 .sw-float{animation:swFloat 3.6s ease-in-out infinite}
 .sw-drop{animation:swRain 1.1s linear infinite}
 .sw-flake{animation:swSnow 2.4s ease-in-out infinite alternate}
-@media (max-aspect-ratio:1/1){#signageWeather{width:62vw;top:6.5vh}#signageWeather .sw-temp{font-size:5.2vh}}
+@media (max-aspect-ratio:1/1){#signageWeather{gap:.5vw;padding:.6vh .8vw}#signageWeather .sw-icon{width:4.2vh;height:4.2vh}#signageWeather .sw-temp{font-size:2.8vh}#signageWeather .sw-cond{display:none}#signageWeather .sw-place,#signageWeather .sw-today{font-size:1.3vh}}
 </style>
-<div id="signageWeather" aria-label="Anjo weather">
-  <div class="sw-top"><div class="sw-icon" id="swIcon"></div>
-    <div><div class="sw-place">📍 ANJO · 安城</div><div class="sw-temp" id="swTemp">--°C</div><div class="sw-cond" id="swCond">Weather…</div></div>
-  </div>
-  <div class="sw-days" id="swDays"></div>
-</div>
 <script>
 (function(){
 "use strict";
-var LAT=34.9595,LON=137.096,KEY="madina-signage-weather-v1";
+/* Weather location: device GPS auto-detect (Toyota tablet shows Toyota,
+   Anjo tablet shows Anjo); GPS denied/unavailable -> Anjo fallback.
+   Ali must tap "Allow" on the location prompt once per device. */
+var FALLBACK={lat:34.9595,lon:137.096,place:"ANJO · 安城"};
+var KNOWN=[{lat:34.9595,lon:137.096,place:"ANJO · 安城"},{lat:35.0824,lon:137.1559,place:"TOYOTA · 豊田"}];
+var KEY="madina-signage-weather-v2";
 function icon(code,day){
  var sun='<g class="sw-rays" stroke="#ffd95e" stroke-width="5" stroke-linecap="round">'+[0,45,90,135,180,225,270,315].map(function(a){return '<line x1="50" y1="8" x2="50" y2="20" transform="rotate('+a+' 50 50)"/>'}).join("")+'</g><circle cx="50" cy="50" r="19" fill="#ffcf3f" stroke="#f5a623" stroke-width="3"/>';
  var moon='<path d="M68 14a38 38 0 1 0 18 52A30 30 0 0 1 68 14z" fill="#f6e7a1" stroke="#d9b84a" stroke-width="3"/>';
@@ -800,17 +881,58 @@ function render(d){
  document.getElementById("swIcon").innerHTML=icon(cur.weather_code,cur.is_day);
  document.getElementById("swTemp").textContent=Math.round(cur.temperature_2m)+"°C";
  document.getElementById("swCond").textContent=label(cur.weather_code);
- var days=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],html="";
- for(var i=0;i<4;i++){
-  var dt=new Date(d.daily.time[i]+"T12:00:00");
-  html+='<div class="sw-day"><div class="d">'+(i===0?"Today":days[dt.getDay()])+'</div>'+icon(d.daily.weather_code[i],1)+'<div class="t">'+Math.round(d.daily.temperature_2m_max[i])+'°</div><div class="lo">'+Math.round(d.daily.temperature_2m_min[i])+'°</div></div>';
- }
- document.getElementById("swDays").innerHTML=html;
+ var tmr=d.daily.temperature_2m_max.length>1?"<br>Tomorrow "+Math.round(d.daily.temperature_2m_max[1])+"° / "+Math.round(d.daily.temperature_2m_min[1])+"°":"";
+ document.getElementById("swToday").innerHTML="Today "+Math.round(d.daily.temperature_2m_max[0])+"° / "+Math.round(d.daily.temperature_2m_min[0])+"°"+tmr;
 }
-try{var cached=JSON.parse(localStorage.getItem(KEY)||"null");if(cached)render(cached);}catch(e){}
+function setPlace(place){
+ var el=document.getElementById("swPlace");
+ if(el)el.textContent="📍 "+place;
+ var box=document.getElementById("signageWeather");
+ if(box)box.setAttribute("aria-label",place+" weather");
+}
+function distKm(a,b,c,d){
+ var R=6371,x=(c-a)*Math.PI/180,y=(d-b)*Math.PI/180;
+ var h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(y/2)*Math.sin(y/2);
+ return 2*R*Math.asin(Math.sqrt(h));
+}
+function knownPlace(lat,lon){
+ var best=null,bestD=20;
+ for(var i=0;i<KNOWN.length;i++){
+  var d=distKm(lat,lon,KNOWN[i].lat,KNOWN[i].lon);
+  if(d<=bestD){bestD=d;best=KNOWN[i].place;}
+ }
+ return best;
+}
+function cityName(lat,lon){
+ var known=knownPlace(lat,lon);
+ if(known)return Promise.resolve(known);
+ var url="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+lat+"&lon="+lon+"&zoom=10&accept-language=en";
+ return fetch(url).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+  .then(function(d){
+   var a=(d&&d.address)||{};
+   var name=a.city||a.town||a.village||a.municipality||a.county||"";
+   return name?name.toUpperCase():"LOCAL";
+  }).catch(function(){return "LOCAL";});
+}
+try{
+ var cached=JSON.parse(localStorage.getItem(KEY)||"null");
+ if(cached&&cached.data){setPlace(cached.place||FALLBACK.place);render(cached.data);}
+}catch(e){}
+function loadAt(lat,lon,place){
+ setPlace(place);
+ var url="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2";
+ fetch(url).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+  .then(function(d){render(d);try{localStorage.setItem(KEY,JSON.stringify({place:place,lat:lat,lon:lon,data:d}))}catch(e){}})
+  .catch(function(){});
+}
 function load(){
- var url="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON+"&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo&forecast_days=4";
- fetch(url).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){render(d);try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}).catch(function(){});
+ if(!("geolocation" in navigator)){loadAt(FALLBACK.lat,FALLBACK.lon,FALLBACK.place);return;}
+ navigator.geolocation.getCurrentPosition(function(pos){
+  var lat=pos.coords.latitude,lon=pos.coords.longitude;
+  cityName(lat,lon).then(function(place){loadAt(lat,lon,place);});
+ },function(){
+  loadAt(FALLBACK.lat,FALLBACK.lon,FALLBACK.place);
+ },{timeout:8000,maximumAge:30*60*1000,enableHighAccuracy:false});
 }
 load();setInterval(load,30*60*1000);
 })();
