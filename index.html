@@ -2,11 +2,15 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#07271a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Madina Signage">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <title>Madina Halal — Signage</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -793,6 +797,45 @@ function load(){
  fetch(url).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){render(d);try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}).catch(function(){});
 }
 load();setInterval(load,30*60*1000);
+})();
+</script>
+
+<!-- ===== PWA: installable full-screen app (2026-12-22) ===== -->
+<style id="pwa-install">
+#installbtn{position:fixed;left:1.2vw;bottom:16.2vh;z-index:97;display:none;background:linear-gradient(180deg,#f3d27a,#d4af37);color:#0b3d24;border:2px solid #fff3c4;border-radius:999px;font-size:2.6vh;font-weight:900;line-height:1.25;padding:1.6vh 3.2vh;cursor:pointer;box-shadow:0 1vh 3vh rgba(0,0,0,.55);animation:mktPulse 2.6s ease-in-out infinite}
+#installbtn.show{display:block}
+@media (display-mode:fullscreen),(display-mode:standalone){#installbtn{display:none!important}}
+</style>
+<button id="installbtn" type="button">📲 アプリをインストール<br>Install App</button>
+<script>
+(function(){
+"use strict";
+/* Service worker: offline shell, fresh page first (updates + 30-min refresh stay live) */
+if("serviceWorker" in navigator){
+  window.addEventListener("load",function(){
+    navigator.serviceWorker.register("sw.js").catch(function(){});
+  });
+}
+/* Install prompt: big gold button only when Chrome says installable and not already installed */
+var deferred=null, btn=document.getElementById("installbtn");
+function installed(){
+  return window.matchMedia("(display-mode: fullscreen)").matches ||
+         window.matchMedia("(display-mode: standalone)").matches ||
+         window.navigator.standalone===true;
+}
+window.addEventListener("beforeinstallprompt",function(e){
+  e.preventDefault(); deferred=e;
+  if(!installed()) btn.classList.add("show");
+});
+btn.addEventListener("pointerdown",function(e){ e.stopPropagation(); });
+btn.addEventListener("click",function(e){
+  e.stopPropagation();
+  if(!deferred) return;
+  deferred.prompt();
+  deferred.userChoice.then(function(){ deferred=null; btn.classList.remove("show"); });
+});
+window.addEventListener("appinstalled",function(){ deferred=null; btn.classList.remove("show"); });
+if(installed()) btn.classList.remove("show");
 })();
 </script>
 </body>
