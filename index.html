@@ -280,7 +280,7 @@
   <div class="s-title">Madina Halal Restaurant &amp; Foods</div><div class="s-title-jp">マディナ ハラール レストラン＆フーズ</div>
   <div class="s-btn">▶ タップして開始 ・ Tap to Start</div>
   <div class="s-note">コーラン朗誦から始まります／アザーンも流れます<br>Opens with Quran recitation — Al-Fatiha, Ayatul Kursi, Al-Falaq, An-Nas, Ya-Sin, Al-Waqi'ah, end of Al-Baqarah — then nasheed ・ Recitation repeats at 21:30 closing ・ Adhan plays at prayer times</div>
-  <div class="credits">Tilawat: Sheikh Maher Al-Mu'aiqly — CC BY (Wikimedia Commons / via YouTube); Surah Ya-Sin: Atcovi — CC0 (Wikimedia Commons) ・ Nasheeds: “Alhamdulilah” Jawad Syed — CC BY 3.0; “Return With Hope”, “Light Within” Nasheed Sound Library — CC BY; “Allahu”, “The Beauty of Existence” Muslim Tune — CC BY (via YouTube) ・ Adhan (all prayers, incl. Fajr): Sheikh Hashim Muhammad As-Sakkaf, Masjid al-Haram, Makkah — CC BY (via YouTube) ・ Opening isti'adha: CC BY (via YouTube)</div>
+  <div class="credits">Quran recitation (all — Al-Fatiha, Ayatul Kursi, Al-Falaq, An-Nas, Ya-Sin, Al-Waqi'ah, end of Al-Baqarah): Sheikh Maher Al-Mu'aiqly (via mp3quran.net) ・ Nasheeds: “Alhamdulilah” Jawad Syed — CC BY 3.0; “Return With Hope”, “Light Within” Nasheed Sound Library — CC BY; “Allahu”, “The Beauty of Existence” Muslim Tune — CC BY (via YouTube) ・ Adhan (all prayers, incl. Fajr): Sheikh Hashim Muhammad As-Sakkaf, Masjid al-Haram, Makkah — CC BY (via YouTube)</div>
 </div>
 
 <audio id="tilawat" src="tilawat.mp3" preload="auto"></audio>
@@ -374,7 +374,7 @@ const fajrAudio = document.getElementById("adhan-fajr-audio");
 const tilawatAudio = document.getElementById("tilawat");
 music.volume = 0.30;
 let musicStarted = false;
-const recQueue = ["opening.mp3", "tilawat.mp3", "kursi.mp3", "falak.mp3", "nas.mp3", "yasin.mp3", "waqiah.mp3", "baqarah-end.mp3"];
+const recQueue = ["tilawat.mp3", "kursi.mp3", "falak.mp3", "nas.mp3", "yasin.mp3", "waqiah.mp3", "baqarah-end.mp3"]; /* all Maher Al-Mu'aiqly; tilawat.mp3 = Al-Fatiha incl. basmala */
 const playlist = ["music.mp3", "music2.mp3", "music3.mp3", "music4.mp3", "music5.mp3"];
 let recIdx = 0;
 let recActive = false;
