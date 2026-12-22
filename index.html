@@ -469,6 +469,7 @@ function playRec() {
   recActive = true;
   audioPhase = "rec";
   const src = recQueue[recIdx];
+  tilawatAudio.volume = 0.9; tilawatAudio.muted = !soundOn;
   if (tilawatAudio.getAttribute("src") !== src) tilawatAudio.src = src;
   seekAudio(tilawatAudio, recResumeTime, nextRec);
   const r = tilawatAudio.play();
@@ -485,6 +486,7 @@ function playMusicTrack() {
   audioPhase = "music";
   musicStarted = true;
   const src = playlist[trackIdx];
+  music.volume = 0.30; music.muted = !soundOn;
   if (music.getAttribute("src") !== src) music.src = src;
   seekAudio(music, musicResumeTime, null);
   const r = music.play();
@@ -536,6 +538,13 @@ let recEndedDuringAdhan = false;
 tilawatAudio.addEventListener("ended", () => { if (adhanActive) { if (recActive) recEndedDuringAdhan = true; return; } nextRec(); });
 tilawatAudio.addEventListener("error", () => { if (adhanActive) { if (recActive) recEndedDuringAdhan = true; return; } nextRec(); });
 music.addEventListener("ended", () => { trackIdx = (trackIdx + 1) % playlist.length; musicResumeTime = 0; if (musicStarted && !adhanActive) playMusicTrack(); else saveAudioState(true); });
+let musicErrStreak = 0;
+music.addEventListener("playing", () => { musicErrStreak = 0; });
+music.addEventListener("error", () => {
+  if (adhanActive || !musicStarted) return;
+  if (++musicErrStreak >= playlist.length) { saveAudioState(true); return; } /* all tracks failing: stop, watchdog/tap can retry */
+  trackIdx = (trackIdx + 1) % playlist.length; musicResumeTime = 0; playMusicTrack();
+});
 let started = false;
 let times = prayerTimes(new Date());
 let curDateStr = new Date().toDateString();
@@ -623,6 +632,7 @@ function triggerAdhan(p) {
   document.querySelectorAll("video").forEach(v => { try { v.pause(); } catch (e) {} });
   saveAudioState(true);
   const aa = p.key === "fajr" ? fajrAudio : adhanAudio;
+  soundOn = true; applySound(); aa.muted = false; aa.volume = 1;
   adhanTrack = aa;
   let doneCalled = false;
   const safety = setTimeout(() => done(), 4 * 60 * 1000); // hard safety cap
@@ -747,6 +757,28 @@ function nextSlide() { showSlide((cur + 1) % slides.length); }
 allVideos.forEach(v => v.addEventListener("ended", () => { if (slides[cur] && slides[cur].contains(v)) nextSlide(); }));
 allVideos.forEach(v => v.addEventListener("error", () => { v.style.visibility = "hidden"; }));
 
+/* Audio watchdog (Ali 2026-12-22, sound went silent after adhan):
+   if the show is running, no adhan is playing, and the audio that
+   SHOULD be playing is paused (autoplay held after refresh/adhan,
+   cast audio-focus loss, interrupted play()), retry it. Throttled.
+   Never restarts the after-closing "done" silence, never unmutes. */
+let lastAudioRetry = 0;
+function expectedAudio() {
+  if (recActive) return tilawatAudio;
+  if (audioPhase === "music") return music;
+  if (audioPhase === "rec") return tilawatAudio;
+  return null;
+}
+function audioWatchdog() {
+  if (!started || adhanActive || audioPhase === "done") return;
+  const el = expectedAudio();
+  if (!el || !el.paused || el.ended) return;
+  const now = Date.now();
+  if (now - lastAudioRetry < 3000) return;
+  lastAudioRetry = now;
+  if (el === tilawatAudio) playRec(); else playMusicTrack();
+}
+
 /* =============== Ticker =============== */
 setInterval(() => {
   const now = new Date();
@@ -762,6 +794,7 @@ setInterval(() => {
   if (minKey !== renderPrayerUI._min) { renderPrayerUI._min = minKey; renderPrayerUI(); }
   if (started && slideDurMs > 0 && Date.now() - slideShownAt > slideDurMs + 4000) nextSlide();
   adhanWatchdog(); /* hide a stuck prayer overlay even if timers were throttled */
+  audioWatchdog(); /* self-heal silent signage: retry expected audio if paused */
   checkAdhan();
   checkClosingRec();
 }, 1000);
@@ -776,14 +809,20 @@ function applySound() {
   [music, adhanAudio, fajrAudio, tilawatAudio].forEach(a => { try { a.muted = !soundOn; } catch (e) {} });
   sndBtn.textContent = soundOn ? "🔊" : "🔇";
 }
-sndBtn.addEventListener("click", () => { soundOn = !soundOn; applySound(); });
+sndBtn.addEventListener("click", () => {
+  const el = expectedAudio();
+  if (!soundOn) { soundOn = true; applySound(); resumeAudio(); return; }
+  if (el && el.paused && audioPhase !== "done") { resumeAudio(); return; } /* silent but "on": tap = bring sound back, not mute */
+  soundOn = !soundOn; applySound();
+});
 document.getElementById("fsbtn").addEventListener("click", () => {
   if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
   else { const el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }
 });
 
 /* =============== Start =============== */
-let audioResumed=false;
+/* (one-shot audioResumed removed 2026-12-22: it was consumed by an early
+   tap, so after the adhan a tap could no longer restart blocked audio) */
 function goFullscreen(){ try{ if(!document.fullscreenElement){ const el=document.documentElement; const r=el.requestFullscreen&&el.requestFullscreen(); if(r&&r.catch)r.catch(()=>{}); } }catch(e){} }
 function beginShow(auto){
   if(started) return;
@@ -822,8 +861,14 @@ function beginShow(auto){
   showSlide(0);
 }
 function resumeAudio(){
-  if(audioResumed || !started || adhanActive) return; audioResumed=true;
-  try{ if(recActive && tilawatAudio.paused) playRec(); else if(audioPhase === "music" && music.paused) playMusicTrack(); }catch(e){}
+  if(!started || adhanActive) return;
+  try{
+    if(audioPhase === "done") { /* explicit tap after closing silence / stuck done state: restart recitation */
+      closingRun = false; recIdx = 0; recResumeTime = 0; soundOn = true; applySound(); playRec(); return;
+    }
+    const el = expectedAudio();
+    if(el && el.paused) { if(el === tilawatAudio) playRec(); else playMusicTrack(); }
+  }catch(e){}
 }
 document.addEventListener("keydown",e=>{ e.preventDefault(); if(!started) beginShow(false); else { goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
 document.addEventListener("pointerdown",e=>{ if(started && !e.target.closest("#fsbtn,#sndbtn")){ goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
