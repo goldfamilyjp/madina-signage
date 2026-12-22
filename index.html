@@ -106,12 +106,12 @@
   .pnext b { color:#f3d27a; }
   .ptimes { margin-top:3.6vh; display:flex; gap:1.4vw; }
   .ptime { background:rgba(255,255,255,.07); border:1px solid rgba(212,175,55,.4); border-radius:1.2vw; padding:2.2vh 1.6vw; text-align:center; min-width:11.5vw; }
-  .ptime.next { background:linear-gradient(180deg,#f3d27a,#d4af37); color:#0b3d24; border-color:#f3d27a; }
+  .ptime.next, .ptime.current { background:linear-gradient(180deg,#f3d27a,#d4af37); color:#0b3d24; border-color:#f3d27a; box-shadow:0 0 2.2vw rgba(243,210,122,.55); }
   .ptime .pname { font-size:1.7vw; font-weight:700; }
   .ptime .pname-jp { font-size:1.25vw; opacity:.85; margin-top:.3vh; }
   .ptime .ptime-v { font-size:2.9vw; font-weight:800; margin-top:1vh; }
   .ptime .piqamah { font-size:1.55vw; font-weight:800; margin-top:1vh; color:#f3d27a; line-height:1.25; }
-  .ptime.next .piqamah { color:#0b3d24; }
+  .ptime.next .piqamah, .ptime.current .piqamah { color:#0b3d24; }
   .ptime .piqamah small { display:block; font-size:1.05vw; font-weight:700; letter-spacing:.08em; opacity:.9; }
   .prayer-slide .pnote { margin-top:3.4vh; font-size:1.8vw; color:#cfe8d8; }
   /* ---------- bottom bar ---------- */
@@ -122,7 +122,8 @@
   .bname .bname-jp { font-size:.98vw; font-weight:600; color:#cfe8d8; }
   #bar .bstrip { flex:1; display:flex; justify-content:center; gap:1.5vw; font-size:1.7vw; color:#cfe8d8; }
   #bar .bstrip b { color:#fff; font-weight:700; }
-  #bar .bstrip .nx { color:#f3d27a; }
+  #bar .bstrip .nx, #bar .bstrip .cur { color:#0b3d24; background:linear-gradient(180deg,#f3d27a,#d4af37); border-radius:.6vw; padding:.15vh .55vw; font-weight:800; }
+  #bar .bstrip .cur b { color:#0b3d24; }
   #bar .bclock { text-align:right; }
   #bar .btime { font-size:4.4vh; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
   #bar .bnext { font-size:1.6vw; color:#f3d27a; margin-top:.5vh; white-space:nowrap; line-height:1.25; }
@@ -554,6 +555,18 @@ function nextPrayer(now) {
   }
   return { prayer: PRAYERS[0], mins: times.fajr, tomorrow: true };
 }
+/* Current prayer (Ali 2026-12-22): highlight the prayer whose Awwal Waqt
+   has started, and keep it highlighted until the NEXT prayer's Awwal Waqt
+   starts — e.g. Dhuhr stays highlighted until Asr time, then Asr until
+   Maghrib. Before Fajr (after midnight) Isha is still current. */
+function currentPrayer(now) {
+  const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  let cur = null;
+  for (const p of PRAYERS) {
+    if (times[p.key] !== null && times[p.key] <= nowMin) cur = p;
+  }
+  return cur || PRAYERS[PRAYERS.length - 1]; // before Fajr: Isha still current
+}
 function renderPrayerUI() {
   const now = new Date();
   const pd = document.getElementById("pdate");
@@ -563,15 +576,16 @@ function renderPrayerUI() {
   const ni = nextIqamah(now);
   if (pn) pn.innerHTML = "次の礼拝 ・ Next Prayer: <b>" + nx.prayer.en + " " + fmtMin(nx.mins) + "</b>" + (nx.tomorrow ? " (明日 ・ tomorrow)" : "") +
     "<br>ShinAnjo Iqamah: <b>" + ni.prayer.en + " " + fmtMin(ni.mins) + "</b>" + (ni.tomorrow ? " (明日 ・ tomorrow)" : "");
+  const curP = currentPrayer(now);
   const wrap = document.getElementById("ptimes");
   wrap.innerHTML = PRAYERS.map(p =>
-    '<div class="ptime' + (nx.prayer.key === p.key && !nx.tomorrow ? " next" : "") + '">' +
+    '<div class="ptime' + (curP.key === p.key ? " current" : "") + '">' +
     '<div class="pname">' + p.en + '</div><div class="pname-jp">' + p.jp + '</div>' +
     '<div class="ptime-v">' + fmtMin(times[p.key]) + "</div>" +
     (iqamahLabel(p.key, now) ? '<div class="piqamah"><small>IQAMAH</small>' + iqamahLabel(p.key, now) + "</div>" : "") +
     "</div>").join("");
   document.getElementById("bstrip").innerHTML = PRAYERS.map(p =>
-    '<span class="' + (nx.prayer.key === p.key && !nx.tomorrow ? "nx" : "") + '">' + p.en + " <b>" + fmtMin(times[p.key]) + "</b></span>").join("");
+    '<span class="' + (curP.key === p.key ? "cur" : "") + '">' + p.en + " <b>" + fmtMin(times[p.key]) + "</b></span>").join("");
 }
 function renderClock() {
   const now = new Date();
@@ -743,6 +757,9 @@ setInterval(() => {
     renderPrayerUI();
   }
   renderClock();
+  /* move the current-prayer highlight promptly when a new Awwal Waqt starts */
+  const minKey = now.getHours() * 60 + now.getMinutes();
+  if (minKey !== renderPrayerUI._min) { renderPrayerUI._min = minKey; renderPrayerUI(); }
   if (started && slideDurMs > 0 && Date.now() - slideShownAt > slideDurMs + 4000) nextSlide();
   adhanWatchdog(); /* hide a stuck prayer overlay even if timers were throttled */
   checkAdhan();
