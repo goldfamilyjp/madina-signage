@@ -137,8 +137,12 @@
   #adhan .a-msg { font-size:2.2vw; color:#cfe8d8; margin-top:2.4vh; line-height:1.6; }
   #fsbtn { position:fixed; top:1.2vh; right:1.2vw; z-index:95; background:rgba(7,39,26,.65); color:#e9c860; border:1px solid rgba(233,200,96,.7); border-radius:1vh; font-size:3.2vh; line-height:1; padding:.9vh 1.6vh; cursor:pointer; opacity:.8; }
   #fsbtn.hide { display:none; }
-  #sndbtn { position:fixed; top:1.2vh; left:1.2vw; z-index:96; background:rgba(7,39,26,.65); color:#e9c860; border:1px solid rgba(233,200,96,.7); border-radius:1vh; font-size:2.6vh; line-height:1; padding:.9vh 1.4vh; cursor:pointer; opacity:.8; }
-  #sndbtn:hover { opacity:1; }
+  /* Sound controls: auto-hide after a few seconds; any tap/key brings them back */
+  #sndcontrols { position:fixed; top:1.2vh; left:1.2vw; z-index:96; display:flex; align-items:center; gap:.6vh; background:rgba(7,39,26,.78); border:1px solid rgba(233,200,96,.7); border-radius:1.4vh; padding:.7vh; opacity:1; visibility:visible; transform:translateY(0); transition:opacity .45s ease, transform .45s ease, visibility .45s; backdrop-filter:blur(4px); }
+  #sndcontrols.autohide { opacity:0; visibility:hidden; transform:translateY(-2.5vh); pointer-events:none; }
+  #sndcontrols button { background:rgba(255,255,255,.08); color:#e9c860; border:1px solid rgba(233,200,96,.55); border-radius:1vh; font-size:3.2vh; font-weight:900; line-height:1; min-width:7vh; min-height:7vh; padding:.9vh 1.2vh; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  #sndcontrols button:active { background:rgba(243,210,122,.35); }
+  #volLabel { color:#ffffff; font-size:2.8vh; font-weight:900; min-width:8.5vh; text-align:center; font-variant-numeric:tabular-nums; }
   #fsbtn:hover { opacity:1; }
   #adhan img { width:15vh; height:15vh; border-radius:50%; object-fit:cover; margin-bottom:3vh; }
   /* ---------- start overlay ---------- */
@@ -283,7 +287,12 @@
 
 <!-- Start overlay -->
 <button id="fsbtn" title="全画面 / Fullscreen">⛶</button>
-<button id="sndbtn" title="音声オン・オフ / Sound on-off">🔊</button>
+<div id="sndcontrols" aria-label="Sound controls">
+  <button id="sndbtn" type="button" title="音声オン・オフ / Sound on-off">🔊</button>
+  <button id="volDown" type="button" title="音量を下げる / Volume down" aria-label="Volume down">−</button>
+  <div id="volLabel">80%</div>
+  <button id="volUp" type="button" title="音量を上げる / Volume up" aria-label="Volume up">＋</button>
+</div>
 <div id="start">
   <img src="logo.jpg" alt="Madina Halal">
   <div class="s-title">Madina Halal Restaurant &amp; Foods</div><div class="s-title-jp">マディナ ハラール レストラン＆フーズ</div>
@@ -409,7 +418,28 @@ const music = document.getElementById("music");
 const adhanAudio = document.getElementById("adhan-audio");
 const fajrAudio = document.getElementById("adhan-fajr-audio");
 const tilawatAudio = document.getElementById("tilawat");
-music.volume = 0.30;
+/* Master volume (Ali 2026-12-22): +/- buttons on the auto-hiding sound
+   panel. 80% = the previous fixed loudness (recitation .9, nasheed .30,
+   adhan 1.0); 100% is a little louder, 0% silent. Saved per device.
+   Sound is ON by default: a saved 0% does not carry over a refresh/
+   reopen — it resets to 80% so the signage never starts silent. */
+const VOLUME_KEY = "madina-signage-volume-v1";
+let masterVolume = 0.8;
+try {
+  const savedVol = parseFloat(localStorage.getItem(VOLUME_KEY));
+  if (isFinite(savedVol) && savedVol > 0) masterVolume = Math.min(1, savedVol);
+  else if (savedVol === 0) localStorage.setItem(VOLUME_KEY, String(masterVolume));
+} catch (e) {}
+function applyVolume() {
+  const scale = masterVolume / 0.8;
+  try { tilawatAudio.volume = Math.min(1, 0.9 * scale); } catch (e) {}
+  try { music.volume = Math.min(1, 0.30 * scale); } catch (e) {}
+  try { adhanAudio.volume = Math.min(1, scale); } catch (e) {}
+  try { fajrAudio.volume = Math.min(1, scale); } catch (e) {}
+  const label = document.getElementById("volLabel");
+  if (label) label.textContent = Math.round(masterVolume * 100) + "%";
+}
+applyVolume();
 let musicStarted = false;
 const recQueue = ["tilawat.mp3", "kursi.mp3", "falak.mp3", "nas.mp3", "yasin.mp3", "waqiah.mp3", "baqarah-end.mp3"]; /* all Maher Al-Mu'aiqly; tilawat.mp3 = Al-Fatiha incl. basmala */
 const playlist = ["music.mp3", "music2.mp3", "music3.mp3", "music4.mp3", "music5.mp3"];
@@ -469,7 +499,7 @@ function playRec() {
   recActive = true;
   audioPhase = "rec";
   const src = recQueue[recIdx];
-  tilawatAudio.volume = 0.9; tilawatAudio.muted = !soundOn;
+  applyVolume(); tilawatAudio.muted = !soundOn;
   if (tilawatAudio.getAttribute("src") !== src) tilawatAudio.src = src;
   seekAudio(tilawatAudio, recResumeTime, nextRec);
   const r = tilawatAudio.play();
@@ -486,7 +516,7 @@ function playMusicTrack() {
   audioPhase = "music";
   musicStarted = true;
   const src = playlist[trackIdx];
-  music.volume = 0.30; music.muted = !soundOn;
+  applyVolume(); music.muted = !soundOn;
   if (music.getAttribute("src") !== src) music.src = src;
   seekAudio(music, musicResumeTime, null);
   const r = music.play();
@@ -502,8 +532,8 @@ function nextRec() {
     recActive = false;
     if (closingRun) {
       closingRun = false;
-      audioPhase = "done";
-      soundOn = false; applySound();
+      audioPhase = "done"; /* closing recitation finished: silent until tap/next day */
+      soundOn = true; applySound(); /* sound stays ON by default */
       saveAudioState(true);
       return;
     }
@@ -632,7 +662,7 @@ function triggerAdhan(p) {
   document.querySelectorAll("video").forEach(v => { try { v.pause(); } catch (e) {} });
   saveAudioState(true);
   const aa = p.key === "fajr" ? fajrAudio : adhanAudio;
-  soundOn = true; applySound(); aa.muted = false; aa.volume = 1;
+  soundOn = true; applySound(); aa.muted = false; applyVolume(); /* adhan always unmuted, at the chosen volume */
   adhanTrack = aa;
   let doneCalled = false;
   const safety = setTimeout(() => done(), 4 * 60 * 1000); // hard safety cap
@@ -803,18 +833,54 @@ renderPrayerUI(); renderClock();
 
 /* =============== Fullscreen button =============== */
 document.addEventListener("fullscreenchange", () => { document.getElementById("fsbtn").classList.toggle("hide", !!document.fullscreenElement); });
-let soundOn = true;
+let soundOn = true; /* sound ON by default (Ali 2026-12-22); mute is per-session only */
 const sndBtn = document.getElementById("sndbtn");
+const sndControls = document.getElementById("sndcontrols");
 function applySound() {
   [music, adhanAudio, fajrAudio, tilawatAudio].forEach(a => { try { a.muted = !soundOn; } catch (e) {} });
-  sndBtn.textContent = soundOn ? "🔊" : "🔇";
+  sndBtn.textContent = (soundOn && masterVolume > 0) ? "🔊" : "🔇";
 }
+/* Auto-hide: panel fades out after 4.5s; any tap/key shows it again and
+   restarts the timer. While hidden it ignores touches, so a tap on that
+   spot falls through to the document handler below, which re-shows it. */
+let sndHideTimer = null;
+function showSoundControls() {
+  if (!sndControls) return;
+  sndControls.classList.remove("autohide");
+  clearTimeout(sndHideTimer);
+  sndHideTimer = setTimeout(() => sndControls.classList.add("autohide"), 4500);
+}
+sndControls.addEventListener("pointerdown", e => { e.stopPropagation(); showSoundControls(); });
+function changeVolume(delta) {
+  masterVolume = Math.min(1, Math.max(0, Math.round((masterVolume + delta) * 10) / 10));
+  try { localStorage.setItem(VOLUME_KEY, String(masterVolume)); } catch (e) {}
+  if (masterVolume > 0) soundOn = true;
+  applyVolume(); applySound();
+  /* Volume tap while silent-but-expected = bring the sound back too
+     (never restart the after-closing "done" silence). */
+  if (masterVolume > 0 && started && !adhanActive && audioPhase !== "done") {
+    const el = expectedAudio();
+    if (el && el.paused) resumeAudio();
+  }
+  showSoundControls();
+}
+document.getElementById("volUp").addEventListener("click", () => changeVolume(0.1));
+document.getElementById("volDown").addEventListener("click", () => changeVolume(-0.1));
 sndBtn.addEventListener("click", () => {
+  showSoundControls();
+  if (masterVolume === 0) { /* speaker tap at 0% = back to normal volume */
+    masterVolume = 0.8;
+    try { localStorage.setItem(VOLUME_KEY, String(masterVolume)); } catch (e) {}
+    soundOn = true; applyVolume(); applySound(); resumeAudio(); return;
+  }
+  if (audioPhase === "done") { soundOn = true; applySound(); resumeAudio(); return; } /* speaker tap after closing silence = restart */
   const el = expectedAudio();
   if (!soundOn) { soundOn = true; applySound(); resumeAudio(); return; }
   if (el && el.paused && audioPhase !== "done") { resumeAudio(); return; } /* silent but "on": tap = bring sound back, not mute */
   soundOn = !soundOn; applySound();
 });
+applySound();
+showSoundControls();
 document.getElementById("fsbtn").addEventListener("click", () => {
   if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
   else { const el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }
@@ -826,12 +892,12 @@ document.getElementById("fsbtn").addEventListener("click", () => {
 function goFullscreen(){ try{ if(!document.fullscreenElement){ const el=document.documentElement; const r=el.requestFullscreen&&el.requestFullscreen(); if(r&&r.catch)r.catch(()=>{}); } }catch(e){} }
 function beginShow(auto){
   if(started) return;
-  started = true; keepAwake();
+  started = true; keepAwake(); showSoundControls(); /* visible briefly, then auto-hides */
   try{sessionStorage.setItem("madina-signage-started","1")}catch(e){}
   soundOn = true; applySound();
   document.getElementById("start").style.display = "none";
   goFullscreen(); /* manual start: enters fullscreen; auto-refresh: browser may refuse until one key/tap, handled below */
-  tilawatAudio.volume = 0.9;
+  applyVolume();
   const savedAudio = loadAudioState();
   if (savedAudio && (auto || savedAudio.phase !== "done")) {
     /* Refresh: continue the same surah/track at the saved time. */
@@ -845,7 +911,7 @@ function beginShow(auto){
     } else if (savedAudio.phase === "done") {
       audioPhase = "done";
       recActive = false;
-      soundOn = false; applySound();
+      soundOn = true; applySound(); /* default ON even after closing silence */
       saveAudioState(true);
     } else {
       recIdx = Math.min(Math.max(savedAudio.recIdx || 0, 0), recQueue.length - 1);
@@ -870,8 +936,8 @@ function resumeAudio(){
     if(el && el.paused) { if(el === tilawatAudio) playRec(); else playMusicTrack(); }
   }catch(e){}
 }
-document.addEventListener("keydown",e=>{ e.preventDefault(); if(!started) beginShow(false); else { goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
-document.addEventListener("pointerdown",e=>{ if(started && !e.target.closest("#fsbtn,#sndbtn")){ goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
+document.addEventListener("keydown",e=>{ e.preventDefault(); showSoundControls(); if(!started) beginShow(false); else { goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
+document.addEventListener("pointerdown",e=>{ showSoundControls(); if(started && !e.target.closest("#fsbtn,#sndcontrols,#installbtn")){ goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
 /* Returning to the app (cast/background timers were throttled): re-check at once. */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") adhanWatchdog(); });
 window.addEventListener("pageshow", () => adhanWatchdog());
