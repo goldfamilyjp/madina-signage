@@ -990,7 +990,7 @@ async function checkUpdate(){try{
   const r=await fetch("index.html?soft="+Date.now(),{cache:"no-store"}); if(!r.ok)return;
   const t=await r.text(); const sig=t.length+":"+t.slice(0,200);
   if(known===null){known=sig;return;}
-  if(sig!==known){known=sig; location.reload();}
+  if(sig!==known){known=sig; /* Ali 2026-12-23: NO auto reload, fullscreen must not shrink */}
 }catch(e){}}
 setInterval(checkUpdate,30*60*1000);
 setTimeout(()=>{fetch("index.html?soft="+Date.now(),{cache:"no-store"}).then(r=>r.text()).then(t=>{known=t.length+":"+t.slice(0,200)}).catch(()=>{})},5000);
@@ -1147,5 +1147,7 @@ window.addEventListener("appinstalled",function(){ deferred=null; btn.classList.
 if(installed()) btn.classList.remove("show");
 })();
 </script>
+<button id="manualRefresh" title="Refresh" style="position:fixed;right:1.2vw;top:1.2vh;z-index:9999;background:rgba(0,0,0,.45);color:#fff;border:1.5px solid rgba(255,255,255,.6);border-radius:999px;width:3.2vw;height:3.2vw;min-width:34px;min-height:34px;font-size:1.6vw;cursor:pointer;opacity:.55">↻</button>
+<script>/* Ali 2026-12-23 manual refresh only */document.getElementById("manualRefresh").addEventListener("click",function(e){e.stopPropagation();location.reload()});document.addEventListener("keydown",function(e){if(e.key==="r"||e.key==="R")location.reload()});</script>
 </body>
 </html>
