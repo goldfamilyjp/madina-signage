@@ -881,9 +881,9 @@ sndBtn.addEventListener("click", () => {
 });
 applySound();
 showSoundControls();
-let fsWanted = false; /* Ali 2026-12-23: ONLY Space bar toggles fullscreen, so Cast menu stays reachable */
-document.getElementById("fsbtn").style.display="none"; /* Space only */
-/* no auto fullscreen re-enter: Space only */
+let fsWanted = false; /* Ali 2026-12-23: ONLY F9 function key toggles fullscreen, so Cast menu stays reachable */
+document.getElementById("fsbtn").style.display="none"; /* F9 only */
+/* no auto fullscreen re-enter: F9 only */
 
 /* =============== Start =============== */
 /* (one-shot audioResumed removed 2026-12-22: it was consumed by an early
@@ -937,7 +937,7 @@ function resumeAudio(){
     if(el && el.paused) { if(el === tilawatAudio) playRec(); else playMusicTrack(); }
   }catch(e){}
 }
-document.addEventListener("keydown",e=>{ const isSpace=(e.code==="Space"||e.key===" "||e.key==="Spacebar"); if(isSpace){ e.preventDefault(); showSoundControls(); if(!started) beginShow(false); if(document.fullscreenElement){ fsWanted=false; document.exitFullscreen().catch(()=>{}); } else { fsWanted=true; goFullscreen(); } if(!adhanWatchdog()) resumeAudio(); } else { showSoundControls(); if(!started) beginShow(false); else if(!adhanWatchdog()) resumeAudio(); } });
+document.addEventListener("keydown",e=>{ const isFsKey=(e.key==="F9"||e.code==="F9"); if(isFsKey){ e.preventDefault(); showSoundControls(); if(!started) beginShow(false); if(document.fullscreenElement){ fsWanted=false; document.exitFullscreen().catch(()=>{}); } else { fsWanted=true; goFullscreen(); } if(!adhanWatchdog()) resumeAudio(); } else { showSoundControls(); if(!started) beginShow(false); else if(!adhanWatchdog()) resumeAudio(); } });
 document.addEventListener("pointerdown",e=>{ showSoundControls(); if(started && !e.target.closest("#fsbtn,#sndcontrols,#installbtn")){ if(!adhanWatchdog()) resumeAudio(); } });
 /* Returning to the app (cast/background timers were throttled): re-check at once. */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") adhanWatchdog(); });
