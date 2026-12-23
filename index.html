@@ -881,32 +881,23 @@ sndBtn.addEventListener("click", () => {
 });
 applySound();
 showSoundControls();
-let fsWanted = true; /* Ali: always auto fullscreen; only fs button exit = intentional small */
-document.getElementById("fsbtn").addEventListener("click", () => {
-  if (document.fullscreenElement) { fsWanted = false; document.exitFullscreen().catch(() => {}); }
-  else { fsWanted = true; goFullscreen(); }
-});
-document.addEventListener("fullscreenchange", () => {
-  if (!document.fullscreenElement && started && fsWanted) {
-    /* Refresh/exit dropped fullscreen: try re-enter (TV browsers allow; Chrome needs one tap/key, handled by pointer/key handlers) */
-    setTimeout(goFullscreen, 300); setTimeout(goFullscreen, 1500);
-  }
-});
+let fsWanted = false; /* Ali 2026-12-23: ONLY Space bar toggles fullscreen, so Cast menu stays reachable */
+document.getElementById("fsbtn").style.display="none"; /* Space only */
+/* no auto fullscreen re-enter: Space only */
 
 /* =============== Start =============== */
 /* (one-shot audioResumed removed 2026-12-22: it was consumed by an early
    tap, so after the adhan a tap could no longer restart blocked audio) */
 function goFullscreen(){ try{ if(typeof fsWanted!=="undefined" && !fsWanted) return; if(!document.fullscreenElement && !document.webkitFullscreenElement){ const el=document.documentElement; const fn=el.requestFullscreen||el.webkitRequestFullscreen; const r=fn&&fn.call(el); if(r&&r.catch)r.catch(()=>{}); } }catch(e){} }
 /* Any return to screen: fullscreen + sound on again */
-["pageshow","focus"].forEach(ev=>window.addEventListener(ev,()=>{ if(started){ soundOn=true; applySound(); goFullscreen(); resumeAudio(); } }));
-document.addEventListener("visibilitychange",()=>{ if(started && document.visibilityState==="visible"){ soundOn=true; applySound(); goFullscreen(); resumeAudio(); } });
+["pageshow","focus"].forEach(ev=>window.addEventListener(ev,()=>{ if(started){ soundOn=true; applySound(); resumeAudio(); } }));
+document.addEventListener("visibilitychange",()=>{ if(started && document.visibilityState==="visible"){ soundOn=true; applySound(); resumeAudio(); } });
 function beginShow(auto){
   if(started) return;
   started = true; keepAwake(); showSoundControls(); /* visible briefly, then auto-hides */
   try{sessionStorage.setItem("madina-signage-started","1")}catch(e){}
   soundOn = true; applySound();
   document.getElementById("start").style.display = "none";
-  goFullscreen(); /* manual start: enters fullscreen; auto-refresh: browser may refuse until one key/tap, handled below */
   applyVolume();
   const savedAudio = loadAudioState();
   if (savedAudio && (auto || savedAudio.phase !== "done")) {
@@ -946,8 +937,8 @@ function resumeAudio(){
     if(el && el.paused) { if(el === tilawatAudio) playRec(); else playMusicTrack(); }
   }catch(e){}
 }
-document.addEventListener("keydown",e=>{ e.preventDefault(); showSoundControls(); if(!started) beginShow(false); else { fsWanted=true; goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
-document.addEventListener("pointerdown",e=>{ showSoundControls(); if(started && !e.target.closest("#fsbtn,#sndcontrols,#installbtn")){ fsWanted=true; goFullscreen(); if(!adhanWatchdog()) resumeAudio(); } });
+document.addEventListener("keydown",e=>{ const isSpace=(e.code==="Space"||e.key===" "||e.key==="Spacebar"); if(isSpace){ e.preventDefault(); showSoundControls(); if(!started) beginShow(false); if(document.fullscreenElement){ fsWanted=false; document.exitFullscreen().catch(()=>{}); } else { fsWanted=true; goFullscreen(); } if(!adhanWatchdog()) resumeAudio(); } else { showSoundControls(); if(!started) beginShow(false); else if(!adhanWatchdog()) resumeAudio(); } });
+document.addEventListener("pointerdown",e=>{ showSoundControls(); if(started && !e.target.closest("#fsbtn,#sndcontrols,#installbtn")){ if(!adhanWatchdog()) resumeAudio(); } });
 /* Returning to the app (cast/background timers were throttled): re-check at once. */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") adhanWatchdog(); });
 window.addEventListener("pageshow", () => adhanWatchdog());
@@ -966,7 +957,7 @@ document.addEventListener("visibilitychange", () => { if (started && document.vi
    Only if index.html actually changed do we reload once (then auto-start + tap/key restores fullscreen). */
 (function(){let known=null;
 async function checkUpdate(){try{
-  if(typeof started!=="undefined"&&started){soundOn=true;applySound();goFullscreen();resumeAudio();}
+  if(typeof started!=="undefined"&&started){soundOn=true;applySound();resumeAudio();}
   const r=await fetch("index.html?soft="+Date.now(),{cache:"no-store"}); if(!r.ok)return;
   const t=await r.text(); const sig=t.length+":"+t.slice(0,200);
   if(known===null){known=sig;return;}
