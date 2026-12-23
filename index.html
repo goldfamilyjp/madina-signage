@@ -282,9 +282,15 @@
   <div class="a-name" id="adhan-name">Maghrib</div>
   <div class="a-jp" id="adhan-jp">マグリブ</div>
   <div class="a-time" id="adhan-time">--:--</div>
-  <div class="a-msg">礼拝の時間です<br>It's time for prayer</div>
+  <div class="a-iqamah" id="adhan-iqamah" style="margin-top:3vh;background:rgba(255,255,255,.14);border:2px solid #f3d27a;border-radius:2.5vh;padding:2vh 4vw"><div style="font-size:2.4vw;font-weight:800;letter-spacing:.12em;color:#f3d27a">ShinAnjo Masjid IQAMAH</div><div id="adhan-iqamah-time" style="font-size:5.5vw;font-weight:900;line-height:1.15">--:--</div><div id="adhan-iqamah-count" style="font-size:3.2vw;font-weight:800;color:#cfe8d8">--:--</div></div><div class="a-msg">礼拝の時間です<br>It's time for prayer</div>
 </div>
 
+<div id="iqcd" style="position:fixed;inset:0;z-index:55;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(4,26,17,.82)">
+<div style="font-size:2.6vw;font-weight:800;letter-spacing:.14em;color:#f3d27a">ShinAnjo Masjid IQAMAH</div>
+<div id="iqcd-name" style="font-size:6vw;font-weight:900;color:#fff;line-height:1.15">Maghrib</div>
+<div id="iqcd-time" style="font-size:4vw;font-weight:800;color:#cfe8d8">--:--</div>
+<div id="iqcd-count" style="font-size:11vw;font-weight:900;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums">5:00</div>
+<div id="iqcd-msg" style="font-size:2.6vw;font-weight:700;color:#f3d27a">イカーマまで ・ until Iqamah</div></div>
 <!-- Start overlay -->
 <button id="fsbtn" title="全画面 / Fullscreen">⛶</button>
 <div id="sndcontrols" aria-label="Sound controls">
@@ -657,6 +663,11 @@ function triggerAdhan(p) {
   document.getElementById("adhan-jp").textContent = p.jp;
   document.getElementById("adhan-time").textContent = fmtMin(times[p.key]);
   document.getElementById("adhan").classList.add("show");
+  /* Ali 2026-12-23: during azan show ShinAnjo Iqamah time + countdown */
+  try{ const iq=iqamahMins(p.key,new Date()); const iqEl=document.getElementById("adhan-iqamah-time"), cdEl=document.getElementById("adhan-iqamah-count");
+    if(iq!==null&&iqEl){ iqEl.textContent=(p.key==="dhuhr"&&new Date().getDay()===5)?"12:25 / 13:05":fmtMin(iq);
+      const upd=()=>{ const now=new Date(); let remain=iq*60-(now.getHours()*3600+now.getMinutes()*60+now.getSeconds()); if(remain<0)remain=0; cdEl.textContent="あと "+Math.floor(remain/60)+":"+String(remain%60).padStart(2,"0")+" ・ in "+Math.floor(remain/60)+" min"; };
+      upd(); window._iqCd=setInterval(upd,1000); } }catch(e){}
   /* Silence EVERYTHING else: recitation, nasheed, the other adhan track, videos. */
   [music, tilawatAudio, adhanAudio, fajrAudio].forEach(a => { try { a.pause(); } catch (e) {} });
   document.querySelectorAll("video").forEach(v => { try { v.pause(); } catch (e) {} });
@@ -675,7 +686,7 @@ function triggerAdhan(p) {
     /* Hide the overlay FIRST and clear state before any resume logic,
        so nothing below can leave the prayer screen stuck. */
     try { aa.pause(); } catch (e) {}
-    document.getElementById("adhan").classList.remove("show");
+    document.getElementById("adhan").classList.remove("show"); try{clearInterval(window._iqCd)}catch(e){}
     adhanActive = false;
     adhanTrack = null;
     adhanDoneFn = null;
@@ -762,6 +773,24 @@ function checkAdhan() {
   }
 }
 
+function checkIqamahCountdown(){
+  try{ if(!started) return; const now=new Date(); const ni=nextIqamah(now);
+    let remain=ni.mins*60-(now.getHours()*3600+now.getMinutes()*60+now.getSeconds());
+    if(ni.tomorrow) remain+=86400;
+    const el=document.getElementById("iqcd"); if(!el) return;
+    if(remain<=300&&remain>0){ el.style.display="flex";
+      document.getElementById("iqcd-name").textContent=ni.prayer.en+" "+ni.prayer.jp;
+      document.getElementById("iqcd-time").textContent="Iqamah "+fmtMin(ni.mins);
+      document.getElementById("iqcd-count").textContent=Math.floor(remain/60)+":"+String(remain%60).padStart(2,"0");
+      document.getElementById("iqcd-msg").textContent="イカーマまで ・ until Iqamah";
+      window._iqcdPrayer=ni.prayer; window._iqcdAt=Date.now()+remain*1000;
+    } else if(window._iqcdAt&&Date.now()>=window._iqcdAt&&Date.now()<window._iqcdAt+30000){
+      el.style.display="flex";
+      document.getElementById("iqcd-count").textContent="0:00";
+      document.getElementById("iqcd-msg").textContent="礼拝の時間です ・ It's time for prayer ・ নামাজের সময় হয়ে গেছে";
+    } else { el.style.display="none"; if(window._iqcdAt&&Date.now()>=window._iqcdAt+30000) window._iqcdAt=0; }
+  }catch(e){}
+}
 /* =============== Slideshow =============== */
 const slides = Array.from(document.querySelectorAll(".slide"));
 let cur = -1, slideTimer = null;
@@ -825,7 +854,7 @@ setInterval(() => {
   if (started && slideDurMs > 0 && Date.now() - slideShownAt > slideDurMs + 4000) nextSlide();
   adhanWatchdog(); /* hide a stuck prayer overlay even if timers were throttled */
   audioWatchdog(); /* self-heal silent signage: retry expected audio if paused */
-  checkAdhan();
+  checkAdhan(); checkIqamahCountdown();
   checkClosingRec();
 }, 1000);
 setInterval(renderPrayerUI, 60000);
