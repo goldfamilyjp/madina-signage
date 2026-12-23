@@ -787,7 +787,7 @@ function checkIqamahCountdown(){
     } else if(window._iqcdAt&&Date.now()>=window._iqcdAt&&Date.now()<window._iqcdAt+30000){
       el.style.display="flex";
       document.getElementById("iqcd-count").textContent="0:00";
-      document.getElementById("iqcd-msg").textContent="礼拝の時間です ・ It's time for prayer ・ নামাজের সময় হয়ে গেছে";
+      document.getElementById("iqcd-msg").innerHTML="イカーマの時間です<br>Waktu Iqamah telah tiba<br>It's Iqamah time";
     } else { el.style.display="none"; if(window._iqcdAt&&Date.now()>=window._iqcdAt+30000) window._iqcdAt=0; }
   }catch(e){}
 }
