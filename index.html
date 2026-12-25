@@ -141,6 +141,9 @@
   @media (pointer:coarse){ #fsbtn { display:block; } }
   @media (display-mode:fullscreen),(display-mode:standalone){ #fsbtn { display:none !important; } }
   #fsbtn.hide { display:none !important; }
+  /* Ali 2026-12-25: button auto-hides; any tap brings it back for a few seconds */
+  #fsbtn { transition:opacity .45s ease, visibility .45s; }
+  #fsbtn.autohide { opacity:0; visibility:hidden; pointer-events:none; }
   /* Sound controls: auto-hide after a few seconds; any tap/key brings them back */
   #sndcontrols { position:fixed; top:1.2vh; left:1.2vw; z-index:96; display:flex; align-items:center; gap:.6vh; background:rgba(7,39,26,.78); border:1px solid rgba(233,200,96,.7); border-radius:1.4vh; padding:.7vh; opacity:1; visibility:visible; transform:translateY(0); transition:opacity .45s ease, transform .45s ease, visibility .45s; backdrop-filter:blur(4px); }
   #sndcontrols.autohide { opacity:0; visibility:hidden; transform:translateY(-2.5vh); pointer-events:none; }
@@ -917,7 +920,17 @@ showSoundControls();
 let fsWanted = false; /* Ali 2026-12-23: F9 toggles fullscreen on PC, so Cast menu stays reachable;
    Ali 2026-12-25: small ⛶ button back on touch devices (tablet) — only that button tap enlarges,
    touching anywhere else never does. */
-/* fsbtn-tablet-v1 */
+/* fsbtn-tablet-v3: small button + auto-fullscreen on start tap + button auto-hide */
+let fsHideTimer = null;
+function showFsBtn() {
+  const b = document.getElementById("fsbtn"); if (!b) return;
+  b.classList.remove("autohide");
+  clearTimeout(fsHideTimer);
+  fsHideTimer = setTimeout(() => b.classList.add("autohide"), 4500);
+}
+showFsBtn();
+document.addEventListener("pointerdown", () => showFsBtn(), true);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) showFsBtn(); });
 document.getElementById("fsbtn").addEventListener("click", e => {
   e.stopPropagation(); showSoundControls();
   if (!started) beginShow(false);
@@ -939,6 +952,10 @@ document.addEventListener("visibilitychange",()=>{ if(started && document.visibi
 function beginShow(auto){
   if(started) return;
   started = true; keepAwake(); showSoundControls(); /* visible briefly, then auto-hides */
+  /* Ali 2026-12-25: tablet auto-fullscreen — browsers block fullscreen with no tap,
+     so the Tap-to-Start tap itself enters fullscreen on touch devices only.
+     PC unchanged (F9 only, Cast menu reachable). fsbtn-tablet-v2 */
+  if (!auto && window.matchMedia && window.matchMedia("(pointer:coarse)").matches) { fsWanted = true; goFullscreen(); }
   try{sessionStorage.setItem("madina-signage-started","1")}catch(e){}
   soundOn = true; applySound();
   document.getElementById("start").style.display = "none";
