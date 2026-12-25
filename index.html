@@ -891,6 +891,8 @@ setInterval(() => {
   if (started && slideDurMs > 0 && Date.now() - slideShownAt > slideDurMs + 4000) nextSlide();
   adhanWatchdog(); /* hide a stuck prayer overlay even if timers were throttled */
   audioWatchdog(); /* self-heal silent signage: retry expected audio if paused */
+  /* controls watchdog: hide even if hide-timers were throttled (cast/background) */
+  if (window.__lastInteract && Date.now() - window.__lastInteract > 4500) { try { hideAllControls(); } catch (e) {} }
   checkAdhan(); checkIqamahCountdown();
   checkClosingRec();
 }, 1000);
@@ -912,6 +914,7 @@ function applySound() {
 let sndHideTimer = null;
 function showSoundControls() {
   if (!sndControls) return;
+  window.__lastInteract = Date.now();
   sndControls.classList.remove("autohide");
   clearTimeout(sndHideTimer);
   sndHideTimer = setTimeout(() => sndControls.classList.add("autohide"), 4500);
@@ -1227,7 +1230,7 @@ if(installed()) btn.classList.remove("show");
 (function(){
 var b=document.getElementById("manualRefresh"),t=null;
 b.style.transition="opacity .45s ease, visibility .45s";
-function show(){b.style.opacity=".55";b.style.visibility="visible";b.style.pointerEvents="auto";clearTimeout(t);t=setTimeout(function(){b.style.opacity="0";b.style.visibility="hidden";b.style.pointerEvents="none"},4500)}
+function show(){window.__lastInteract=Date.now();b.style.opacity=".55";b.style.visibility="visible";b.style.pointerEvents="auto";clearTimeout(t);t=setTimeout(function(){b.style.opacity="0";b.style.visibility="hidden";b.style.pointerEvents="none"},4500)}
 show();
 document.addEventListener("pointerdown",show,true);
 document.addEventListener("keydown",function(e){show();if(e.key==="r"||e.key==="R")location.reload()});
