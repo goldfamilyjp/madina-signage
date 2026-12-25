@@ -930,6 +930,19 @@ function showFsBtn() {
 }
 showFsBtn();
 document.addEventListener("pointerdown", () => showFsBtn(), true);
+/* Ali 2026-12-25: controls stayed visible on TV when signage ran in background
+   (another app on top, cast continuing) — background timers throttle, so hide
+   ALL controls immediately when the page goes hidden, plus a watchdog.
+   controls-background-hide-v1 */
+function hideAllControls() {
+  if (sndControls) sndControls.classList.add("autohide");
+  const f = document.getElementById("fsbtn"); if (f) f.classList.add("autohide");
+  const r = document.getElementById("manualRefresh");
+  if (r) { r.style.opacity = "0"; r.style.visibility = "hidden"; r.style.pointerEvents = "none"; }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") hideAllControls(); });
+window.addEventListener("blur", hideAllControls);
+setInterval(() => { if (document.visibilityState === "hidden") hideAllControls(); }, 1000);
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) showFsBtn(); });
 document.getElementById("fsbtn").addEventListener("click", e => {
   e.stopPropagation(); showSoundControls();
