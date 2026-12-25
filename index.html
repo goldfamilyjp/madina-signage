@@ -135,8 +135,12 @@
   #adhan .a-jp { font-size:3.4vw; margin-top:1.6vh; }
   #adhan .a-time { font-size:4.6vw; font-weight:800; margin-top:2.6vh; font-variant-numeric:tabular-nums; }
   #adhan .a-msg { font-size:2.2vw; color:#cfe8d8; margin-top:2.4vh; line-height:1.6; }
-  #fsbtn { position:fixed; top:1.2vh; right:1.2vw; z-index:95; background:rgba(7,39,26,.65); color:#e9c860; border:1px solid rgba(233,200,96,.7); border-radius:1vh; font-size:3.2vh; line-height:1; padding:.9vh 1.6vh; cursor:pointer; opacity:.8; }
-  #fsbtn.hide { display:none; }
+  /* Ali 2026-12-25: small fullscreen button back for Android tablet (touch only,
+     so PC Cast menu stays clean; F9 still works on PC). Sits below the ↻ refresh. */
+  #fsbtn { display:none; position:fixed; top:calc(2.4vh + 3.2vw); right:1.2vw; z-index:95; background:rgba(7,39,26,.72); color:#e9c860; border:1.5px solid rgba(233,200,96,.85); border-radius:999px; font-size:2.2vh; font-weight:800; line-height:1; min-width:48px; min-height:48px; padding:1.2vh 1.8vh; cursor:pointer; opacity:.9; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  @media (pointer:coarse){ #fsbtn { display:block; } }
+  @media (display-mode:fullscreen),(display-mode:standalone){ #fsbtn { display:none !important; } }
+  #fsbtn.hide { display:none !important; }
   /* Sound controls: auto-hide after a few seconds; any tap/key brings them back */
   #sndcontrols { position:fixed; top:1.2vh; left:1.2vw; z-index:96; display:flex; align-items:center; gap:.6vh; background:rgba(7,39,26,.78); border:1px solid rgba(233,200,96,.7); border-radius:1.4vh; padding:.7vh; opacity:1; visibility:visible; transform:translateY(0); transition:opacity .45s ease, transform .45s ease, visibility .45s; backdrop-filter:blur(4px); }
   #sndcontrols.autohide { opacity:0; visibility:hidden; transform:translateY(-2.5vh); pointer-events:none; }
@@ -292,7 +296,7 @@
 <div id="iqcd-count" style="font-size:11vw;font-weight:900;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums">5:00</div>
 <div id="iqcd-msg" style="font-size:2.6vw;font-weight:700;color:#f3d27a">イカーマまで ・ until Iqamah</div></div>
 <!-- Start overlay -->
-<button id="fsbtn" title="全画面 / Fullscreen">⛶</button>
+<button id="fsbtn" type="button" title="全画面 / Fullscreen" aria-label="Fullscreen">⛶ 全画面</button>
 <div id="sndcontrols" aria-label="Sound controls">
   <button id="sndbtn" type="button" title="音声オン・オフ / Sound on-off">🔊</button>
   <button id="volDown" type="button" title="音量を下げる / Volume down" aria-label="Volume down">−</button>
@@ -910,9 +914,20 @@ sndBtn.addEventListener("click", () => {
 });
 applySound();
 showSoundControls();
-let fsWanted = false; /* Ali 2026-12-23: ONLY F9 function key toggles fullscreen, so Cast menu stays reachable */
-document.getElementById("fsbtn").style.display="none"; /* F9 only */
-/* no auto fullscreen re-enter: F9 only */
+let fsWanted = false; /* Ali 2026-12-23: F9 toggles fullscreen on PC, so Cast menu stays reachable;
+   Ali 2026-12-25: small ⛶ button back on touch devices (tablet) — only that button tap enlarges,
+   touching anywhere else never does. */
+/* fsbtn-tablet-v1 */
+document.getElementById("fsbtn").addEventListener("click", e => {
+  e.stopPropagation(); showSoundControls();
+  if (!started) beginShow(false);
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    fsWanted = false;
+    (document.exitFullscreen || document.webkitExitFullscreen || function(){}).call(document);
+  } else { fsWanted = true; goFullscreen(); }
+  if (!adhanWatchdog()) resumeAudio();
+});
+document.getElementById("fsbtn").addEventListener("pointerdown", e => e.stopPropagation());
 
 /* =============== Start =============== */
 /* (one-shot audioResumed removed 2026-12-22: it was consumed by an early
