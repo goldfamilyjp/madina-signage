@@ -172,7 +172,7 @@
 
   <!-- Welcome -->
   <section class="slide welcome" data-dur="10">
-    <img class="logo" src="logo.jpg" alt="Madina Halal">
+    <img decoding="async" class="logo" src="logo.jpg" alt="Madina Halal">
     <h1>Madina Halal Restaurant &amp; Foods</h1>
     <div class="sub">マディナ ハラール レストラン＆フーズ</div>
     <div class="halal-badge">100% HALAL ・ 100％ハラール</div>
@@ -244,13 +244,13 @@
   <!-- Video -->
   <section class="slide video-slide" data-dur="30">
     <div class="vblur" style="background-image:url('np-kacchi.jpg')"></div>
-    <video id="promo" src="promo-reel.mp4" muted playsinline preload="auto" poster="promo-poster.jpg"></video>
+    <video id="promo" src="promo-reel.mp4" muted playsinline preload="none" poster="promo-poster.jpg"></video>
   </section>
 
   <!-- How to order video -->
   <section class="slide video-slide" data-dur="46">
     <div class="vblur" style="background-image:url('howto-poster.jpg')"></div>
-    <video id="howto" src="howto.mp4" muted playsinline preload="auto" poster="howto-poster.jpg"></video>
+    <video id="howto" src="howto.mp4" muted playsinline preload="none" poster="howto-poster.jpg"></video>
   </section>
 
   <!-- Order -->
@@ -260,7 +260,7 @@
       <div class="oline">QRコードからメニューサイトへ<br>WhatsApp / LINE でそのまま注文できます</div>
       <div class="oline">安城店 ☎ 0566-98-9995 ・ 豊田店 ☎ 0565-41-5616</div>
     </div>
-    <div class="qrbox"><img src="qr-menu.png" alt="Menu QR"><div class="qlabel">メニュー＆注文<br>MENU &amp; ORDER</div></div>
+    <div class="qrbox"><img decoding="async" src="qr-menu.png" alt="Menu QR"><div class="qlabel">メニュー＆注文<br>MENU &amp; ORDER</div></div>
   </section>
 
   <!-- Prayer times -->
@@ -274,10 +274,10 @@
 
 </div>
 
-<div id="sideqr"><img src="qr-menu.png" alt="Menu QR"><div>メニュー・注文<span>Scan · Menu &amp; Order</span></div></div>
+<div id="sideqr"><img decoding="async" src="qr-menu.png" alt="Menu QR"><div>メニュー・注文<span>Scan · Menu &amp; Order</span></div></div>
 <!-- Bottom bar -->
 <div id="bar">
-  <div class="blogo"><img src="logo.jpg" alt=""><div class="bname">Madina Halal Restaurant &amp; Foods<br><span class="bname-jp">マディナ ハラール レストラン＆フーズ</span></div></div>
+  <div class="blogo"><img decoding="async" src="logo.jpg" alt=""><div class="bname">Madina Halal Restaurant &amp; Foods<br><span class="bname-jp">マディナ ハラール レストラン＆フーズ</span></div></div>
   <div class="bstrip" id="bstrip"></div>
   <div id="signageWeather" aria-label="Local weather"><div class="sw-icon" id="swIcon"></div><div class="sw-text"><div class="sw-place" id="swPlace">📍 …</div><div class="sw-line"><span class="sw-temp" id="swTemp">--°C</span> <span class="sw-cond" id="swCond">Weather…</span></div><div class="sw-today" id="swToday"></div></div></div>
   <div class="bclock"><div class="btime" id="clock">--:--</div><div class="bdate" id="bdate"></div><div class="bnext" id="nextprayer"></div></div>
@@ -285,7 +285,7 @@
 
 <!-- Adhan overlay -->
 <div id="adhan">
-  <img src="logo.jpg" alt="">
+  <img decoding="async" src="logo.jpg" alt="">
   <div class="a-name" id="adhan-name">Maghrib</div>
   <div class="a-jp" id="adhan-jp">マグリブ</div>
   <div class="a-time" id="adhan-time">--:--</div>
@@ -299,15 +299,15 @@
 <div id="iqcd-count" style="font-size:11vw;font-weight:900;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums">5:00</div>
 <div id="iqcd-msg" style="font-size:2.6vw;font-weight:700;color:#f3d27a">イカーマまで ・ until Iqamah</div></div>
 <!-- Start overlay -->
-<button id="fsbtn" type="button" title="全画面 / Fullscreen" aria-label="Fullscreen">⛶ 全画面</button>
-<div id="sndcontrols" aria-label="Sound controls">
+<button id="fsbtn" class="autohide" type="button" title="全画面 / Fullscreen" aria-label="Fullscreen">⛶ 全画面</button>
+<div id="sndcontrols" class="autohide" aria-label="Sound controls">
   <button id="sndbtn" type="button" title="音声オン・オフ / Sound on-off">🔊</button>
   <button id="volDown" type="button" title="音量を下げる / Volume down" aria-label="Volume down">−</button>
   <div id="volLabel">80%</div>
   <button id="volUp" type="button" title="音量を上げる / Volume up" aria-label="Volume up">＋</button>
 </div>
 <div id="start">
-  <img src="logo.jpg" alt="Madina Halal">
+  <img decoding="async" src="logo.jpg" alt="Madina Halal">
   <div class="s-title">Madina Halal Restaurant &amp; Foods</div><div class="s-title-jp">マディナ ハラール レストラン＆フーズ</div>
   <div class="s-btn">▶ タップして開始 ・ Tap to Start</div>
   <div class="s-note">コーラン朗誦から始まります／アザーンも流れます<br>Opens with Quran recitation — Al-Fatiha, Ayatul Kursi, Al-Falaq, An-Nas, Ya-Sin, Al-Waqi'ah, end of Al-Baqarah — then nasheed ・ Recitation repeats at 21:30 closing ・ Adhan plays at prayer times</div>
@@ -474,7 +474,7 @@ let lastAudioSave = 0;
 function saveAudioState(force) {
   if (!started) return;
   const now = Date.now();
-  if (!force && now - lastAudioSave < 3000) return;
+  if (!force && now - lastAudioSave < 10000) return;
   lastAudioSave = now;
   try {
     localStorage.setItem(AUDIO_STATE_KEY, JSON.stringify({
@@ -948,8 +948,7 @@ sndBtn.addEventListener("click", () => {
   if (el && el.paused && audioPhase !== "done") { resumeAudio(); return; } /* silent but "on": tap = bring sound back, not mute */
   soundOn = !soundOn; applySound();
 });
-applySound();
-showSoundControls();
+applySound(); /* controls hidden until tap */
 let fsWanted = false; /* Ali 2026-12-23: F9 toggles fullscreen on PC, so Cast menu stays reachable;
    Ali 2026-12-25: small ⛶ button back on touch devices (tablet) — only that button tap enlarges,
    touching anywhere else never does. */
@@ -961,7 +960,6 @@ function showFsBtn() {
   clearTimeout(fsHideTimer);
   fsHideTimer = setTimeout(() => b.classList.add("autohide"), 4500);
 }
-showFsBtn();
 document.addEventListener("pointerdown", () => showFsBtn(), true);
 /* Ali 2026-12-25: controls stayed visible on TV when signage ran in background
    (another app on top, cast continuing) — background timers throttle, so hide
@@ -997,7 +995,7 @@ function goFullscreen(){ try{ if(typeof fsWanted!=="undefined" && !fsWanted) ret
 document.addEventListener("visibilitychange",()=>{ if(started && document.visibilityState==="visible"){ soundOn=true; applySound(); resumeAudio(); } });
 function beginShow(auto){
   if(started) return;
-  started = true; keepAwake(); showSoundControls(); /* visible briefly, then auto-hides */
+  started = true; keepAwake(); hideAllControls(); /* controls hidden by default (Ali 2026-12-25 lite-v1) */
   /* Ali 2026-12-25: tablet auto-fullscreen — browsers block fullscreen with no tap,
      so the Tap-to-Start tap itself enters fullscreen on touch devices only.
      PC unchanged (F9 only, Cast menu reachable). fsbtn-tablet-v2 */
@@ -1225,13 +1223,12 @@ window.addEventListener("appinstalled",function(){ deferred=null; btn.classList.
 if(installed()) btn.classList.remove("show");
 })();
 </script>
-<button id="manualRefresh" title="Refresh" style="position:fixed;right:1.2vw;top:1.2vh;z-index:9999;background:rgba(0,0,0,.45);color:#fff;border:1.5px solid rgba(255,255,255,.6);border-radius:999px;width:3.2vw;height:3.2vw;min-width:34px;min-height:34px;font-size:1.6vw;cursor:pointer;opacity:.55">↻</button>
+<button id="manualRefresh" title="Refresh" style="position:fixed;right:1.2vw;top:1.2vh;z-index:9999;background:rgba(0,0,0,.45);color:#fff;border:1.5px solid rgba(255,255,255,.6);border-radius:999px;width:3.2vw;height:3.2vw;min-width:34px;min-height:34px;font-size:1.6vw;cursor:pointer;opacity:0;visibility:hidden;pointer-events:none">↻</button>
 <script>/* Ali 2026-12-23 manual refresh only; 2026-12-25 refresh button auto-hides (tap/key brings it back) refresh-autohide-v1 */
 (function(){
 var b=document.getElementById("manualRefresh"),t=null;
 b.style.transition="opacity .45s ease, visibility .45s";
 function show(){window.__lastInteract=Date.now();b.style.opacity=".55";b.style.visibility="visible";b.style.pointerEvents="auto";clearTimeout(t);t=setTimeout(function(){b.style.opacity="0";b.style.visibility="hidden";b.style.pointerEvents="none"},4500)}
-show();
 document.addEventListener("pointerdown",show,true);
 document.addEventListener("keydown",function(e){show();if(e.key==="r"||e.key==="R")location.reload()});
 b.addEventListener("click",function(e){e.stopPropagation();location.reload()});
