@@ -317,7 +317,9 @@
 <audio id="tilawat" src="tilawat.mp3" preload="auto"></audio>
 <audio id="music" src="music.mp3" preload="auto"></audio>
 <audio id="adhan-audio" src="adhan.mp3" preload="auto"></audio>
-<audio id="adhan-fajr-audio" src="adhan-fajr.mp3" preload="auto"></audio>
+<!-- Fajr adhan element intentionally has NO src until Fajr trigger (single-adhan-v2):
+     only one adhan file can ever be loaded/playing at a time. -->
+<audio id="adhan-fajr-audio" preload="none"></audio>
 
 <script>
 "use strict";
@@ -696,12 +698,17 @@ function triggerAdhan(p) {
     if(iq!==null&&iqEl){ iqEl.textContent=(p.key==="dhuhr"&&new Date().getDay()===5)?"12:25 / 13:05":fmtMin(iq);
       const upd=()=>{ const now=new Date(); let remain=iq*60-(now.getHours()*3600+now.getMinutes()*60+now.getSeconds()); if(remain<0)remain=0; cdEl.textContent="あと "+Math.floor(remain/60)+":"+String(remain%60).padStart(2,"0")+" ・ in "+Math.floor(remain/60)+" min"; };
       upd(); window._iqCd=setInterval(upd,1000); } }catch(e){}
-  /* Silence EVERYTHING else: recitation, nasheed, the other adhan track, videos. */
-  [music, tilawatAudio, adhanAudio, fajrAudio].forEach(a => { try { a.pause(); } catch (e) {} });
-  document.querySelectorAll("video").forEach(v => { try { v.pause(); } catch (e) {} });
+  /* Silence EVERYTHING else: recitation, nasheed, the other adhan track, videos.
+     Ali 2026-12-25: two adhans together on TV — only Sakkaf, only ONE adhan
+     element loaded at a time, everything else paused AND muted. single-adhan-v2 */
+  [music, tilawatAudio, adhanAudio, fajrAudio].forEach(a => { try { a.pause(); a.muted = true; } catch (e) {} });
+  document.querySelectorAll("video").forEach(v => { try { v.pause(); v.muted = true; } catch (e) {} });
   saveAudioState(true);
   const aa = p.key === "fajr" ? fajrAudio : adhanAudio;
-  soundOn = true; applySound(); aa.muted = false; applyVolume(); /* adhan always unmuted, at the chosen volume */
+  const other = p.key === "fajr" ? adhanAudio : fajrAudio;
+  try { other.removeAttribute("src"); other.load(); } catch (e) {}
+  try { aa.src = p.key === "fajr" ? "adhan-fajr.mp3" : "adhan.mp3"; } catch (e) {}
+  soundOn = true; aa.muted = false; applyVolume(); /* adhan always unmuted, at the chosen volume */
   adhanTrack = aa;
   let doneCalled = false;
   const safety = setTimeout(() => done(), 4 * 60 * 1000); // hard safety cap
@@ -719,6 +726,7 @@ function triggerAdhan(p) {
     adhanTrack = null;
     adhanDoneFn = null;
     adhanDeadline = 0;
+    try { applySound(); } catch (e) {} /* unmute normal audio again */
     if (!started) return;
     try {
       /* Resume exactly what was interrupted, from the same position. */
@@ -783,7 +791,8 @@ function adhanWatchdog() {
   /* Adhan genuinely playing: enforce silence behind it every second,
      so no restart path can leave tilawat/nasheed audible underneath. */
   if (aa && !aa.paused) {
-    [music, tilawatAudio, adhanAudio, fajrAudio].forEach(a => { if (a !== aa && !a.paused) { try { a.pause(); } catch (e) {} } });
+    [music, tilawatAudio, adhanAudio, fajrAudio].forEach(a => { if (a !== aa) { try { a.muted = true; if (!a.paused) a.pause(); } catch (e) {} } });
+    document.querySelectorAll("video").forEach(v => { try { v.muted = true; if (!v.paused) v.pause(); } catch (e) {} });
   }
   return false;
 }
