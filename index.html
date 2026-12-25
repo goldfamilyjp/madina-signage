@@ -1180,6 +1180,15 @@ if(installed()) btn.classList.remove("show");
 })();
 </script>
 <button id="manualRefresh" title="Refresh" style="position:fixed;right:1.2vw;top:1.2vh;z-index:9999;background:rgba(0,0,0,.45);color:#fff;border:1.5px solid rgba(255,255,255,.6);border-radius:999px;width:3.2vw;height:3.2vw;min-width:34px;min-height:34px;font-size:1.6vw;cursor:pointer;opacity:.55">↻</button>
-<script>/* Ali 2026-12-23 manual refresh only */document.getElementById("manualRefresh").addEventListener("click",function(e){e.stopPropagation();location.reload()});document.addEventListener("keydown",function(e){if(e.key==="r"||e.key==="R")location.reload()});</script>
+<script>/* Ali 2026-12-23 manual refresh only; 2026-12-25 refresh button auto-hides (tap/key brings it back) refresh-autohide-v1 */
+(function(){
+var b=document.getElementById("manualRefresh"),t=null;
+b.style.transition="opacity .45s ease, visibility .45s";
+function show(){b.style.opacity=".55";b.style.visibility="visible";b.style.pointerEvents="auto";clearTimeout(t);t=setTimeout(function(){b.style.opacity="0";b.style.visibility="hidden";b.style.pointerEvents="none"},4500)}
+show();
+document.addEventListener("pointerdown",show,true);
+document.addEventListener("keydown",function(e){show();if(e.key==="r"||e.key==="R")location.reload()});
+b.addEventListener("click",function(e){e.stopPropagation();location.reload()});
+})();</script>
 </body>
 </html>
