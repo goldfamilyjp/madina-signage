@@ -711,7 +711,7 @@ function triggerAdhan(p) {
   const other = p.key === "fajr" ? adhanAudio : fajrAudio;
   try { other.removeAttribute("src"); other.load(); } catch (e) {}
   try { aa.src = p.key === "fajr" ? "adhan-fajr.mp3" : "adhan.mp3"; } catch (e) {}
-  soundOn = true; aa.muted = false; applyVolume(); /* adhan always unmuted, at the chosen volume */
+  aa.muted = !soundOn; applyVolume(); /* Ali 2026-12-26: muted device stays muted at adhan — two devices both unmuting = two adhans */
   adhanTrack = aa;
   let doneCalled = false;
   const safety = setTimeout(() => done(), 4 * 60 * 1000); // hard safety cap
@@ -904,7 +904,7 @@ renderPrayerUI(); renderClock();
 
 /* =============== Fullscreen button =============== */
 document.addEventListener("fullscreenchange", () => { document.getElementById("fsbtn").classList.toggle("hide", !!document.fullscreenElement); });
-let soundOn = true; /* sound ON by default (Ali 2026-12-22); mute is per-session only */
+let soundOn = localStorage.getItem("madina-signage-muted")!=="1"; /* default ON; mute persists per device (Ali 2026-12-26 double adhan) */
 const sndBtn = document.getElementById("sndbtn");
 const sndControls = document.getElementById("sndcontrols");
 function applySound() {
@@ -949,7 +949,7 @@ sndBtn.addEventListener("click", () => {
   const el = expectedAudio();
   if (!soundOn) { soundOn = true; applySound(); resumeAudio(); return; }
   if (el && el.paused && audioPhase !== "done") { resumeAudio(); return; } /* silent but "on": tap = bring sound back, not mute */
-  soundOn = !soundOn; applySound();
+  soundOn = !soundOn; try{localStorage.setItem("madina-signage-muted",soundOn?"0":"1");}catch(e){} applySound();
 });
 applySound(); /* controls hidden until tap */
 let fsWanted = false; /* Ali 2026-12-23: F9 toggles fullscreen on PC, so Cast menu stays reachable;
@@ -994,8 +994,8 @@ document.getElementById("fsbtn").addEventListener("pointerdown", e => e.stopProp
    tap, so after the adhan a tap could no longer restart blocked audio) */
 function goFullscreen(){ try{ if(typeof fsWanted!=="undefined" && !fsWanted) return; if(!document.fullscreenElement && !document.webkitFullscreenElement){ const el=document.documentElement; const fn=el.requestFullscreen||el.webkitRequestFullscreen; const r=fn&&fn.call(el); if(r&&r.catch)r.catch(()=>{}); } }catch(e){} }
 /* Any return to screen: fullscreen + sound on again */
-["pageshow","focus"].forEach(ev=>window.addEventListener(ev,()=>{ if(started){ soundOn=true; applySound(); resumeAudio(); } }));
-document.addEventListener("visibilitychange",()=>{ if(started && document.visibilityState==="visible"){ soundOn=true; applySound(); resumeAudio(); } });
+["pageshow","focus"].forEach(ev=>window.addEventListener(ev,()=>{ if(started && localStorage.getItem("madina-signage-muted")!=="1"){ soundOn=true; applySound(); resumeAudio(); } }));
+document.addEventListener("visibilitychange",()=>{ if(started && document.visibilityState==="visible" && localStorage.getItem("madina-signage-muted")!=="1"){ soundOn=true; applySound(); resumeAudio(); } });
 function beginShow(auto){
   if(started) return;
   started = true; keepAwake(); hideAllControls(); /* controls hidden by default (Ali 2026-12-25 lite-v1) */
