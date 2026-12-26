@@ -305,6 +305,7 @@
   <button id="volDown" type="button" title="音量を下げる / Volume down" aria-label="Volume down">−</button>
   <div id="volLabel">80%</div>
   <button id="volUp" type="button" title="音量を上げる / Volume up" aria-label="Volume up">＋</button>
+  <button id="skipNasheed" type="button" title="ナシードへ / Skip to nasheed (N)" aria-label="Skip to nasheed">⏭</button>
 </div>
 <div id="start">
   <img decoding="async" src="logo.jpg" alt="Madina Halal">
@@ -579,6 +580,8 @@ function nextRec() {
   }
   playRec();
 }
+function skipToNasheed(){ if(adhanActive) return; try{tilawatAudio.pause();}catch(e){} recActive=false; recIdx=recQueue.length; musicStarted=true; playMusicTrack(); saveAudioState(true); }
+document.getElementById("skipNasheed").addEventListener("click",e=>{e.stopPropagation();skipToNasheed();});
 tilawatAudio.addEventListener("playing", () => { recResumeTime = 0; saveAudioState(true); });
 music.addEventListener("playing", () => { musicResumeTime = 0; saveAudioState(true); });
 tilawatAudio.addEventListener("timeupdate", () => saveAudioState(false));
@@ -1230,7 +1233,7 @@ var b=document.getElementById("manualRefresh"),t=null;
 b.style.transition="opacity .45s ease, visibility .45s";
 function show(){window.__lastInteract=Date.now();b.style.opacity=".55";b.style.visibility="visible";b.style.pointerEvents="auto";clearTimeout(t);t=setTimeout(function(){b.style.opacity="0";b.style.visibility="hidden";b.style.pointerEvents="none"},4500)}
 document.addEventListener("pointerdown",show,true);
-document.addEventListener("keydown",function(e){show();if(e.key==="r"||e.key==="R")location.reload()});
+document.addEventListener("keydown",function(e){show();if(e.key==="r"||e.key==="R")location.reload();if(e.key==="n"||e.key==="N"){if(typeof skipToNasheed==="function")skipToNasheed();}});
 b.addEventListener("click",function(e){e.stopPropagation();location.reload()});
 })();</script>
 </body>
